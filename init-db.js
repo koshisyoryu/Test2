@@ -31,6 +31,8 @@ db.serialize(() => {
             description TEXT,
             image_path TEXT,
             category TEXT,
+            source TEXT DEFAULT 'sample',
+            wikipedia_url TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     `, (err) => {

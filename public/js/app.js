@@ -1,6 +1,33 @@
 // フロントエンドJavaScript
 
 /**
+ * AIで人物の遍歴を生成
+ * @param {string} personName - 人物名
+ * @returns {Promise<Array>}
+ */
+async function generateTimeline(personName) {
+    try {
+        const response = await fetch('/api/generate-timeline', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ personName })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTPエラー: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        return data.events;
+    } catch (error) {
+        console.error('遍歴生成に失敗しました:', error);
+        throw error;
+    }
+}
+
+/**
  * APIから出来事を取得
  * @returns {Promise<Array>}
  */
@@ -24,15 +51,25 @@ async function fetchEvents() {
  */
 function renderTimeline(events) {
     const container = document.getElementById('timeline-container');
+    const legend = document.getElementById('data-source-legend');
     container.innerHTML = '';
 
     if (!events || events.length === 0) {
-        container.innerHTML = '<p style="text-align: center; color: #999;">出来事がありません</p>';
+        container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">出来事がありません。人物名を入力して遍歴を取得してください。</p>';
+        legend.style.display = 'none';
         return;
     }
 
-    events.forEach(event => {
-        const eventElement = createEventElement(event);
+    // データソースが混在している場合のみ凡例を表示
+    const hasSources = events.some(e => e.source);
+    if (hasSources) {
+        legend.style.display = 'flex';
+    } else {
+        legend.style.display = 'none';
+    }
+
+    events.forEach((event, index) => {
+        const eventElement = createEventElement(event, index);
         container.appendChild(eventElement);
     });
 
@@ -43,11 +80,13 @@ function renderTimeline(events) {
 /**
  * 出来事要素を作成
  * @param {Object} event - 出来事オブジェクト
+ * @param {number} index - インデックス
  * @returns {HTMLElement}
  */
-function createEventElement(event) {
+function createEventElement(event, index) {
     const eventDiv = document.createElement('div');
     eventDiv.className = 'timeline-event';
+    eventDiv.style.animationDelay = `${index * 0.1}s`;
 
     // ドット
     const dotDiv = document.createElement('div');
@@ -84,13 +123,39 @@ function createEventElement(event) {
         contentDiv.appendChild(categorySpan);
     }
 
-    // 画像
-    if (event.image_path) {
+    // データソース表示
+    if (event.source) {
+        const sourceDiv = document.createElement('div');
+        sourceDiv.className = 'event-source';
+        
+        const sourceIndicator = document.createElement('span');
+        sourceIndicator.className = `source-indicator ${event.source}`;
+        
+        const sourceText = document.createElement('span');
+        sourceText.textContent = event.source === 'wikipedia' ? 'Wikipedia' : 'サンプルデータ';
+        
+        sourceDiv.appendChild(sourceIndicator);
+        sourceDiv.appendChild(sourceText);
+        contentDiv.appendChild(sourceDiv);
+    }
+
+    // Wikipedia URLリンク
+    if (event.wikipedia_url) {
+        const linkDiv = document.createElement('a');
+        linkDiv.className = 'wikipedia-link';
+        linkDiv.href = event.wikipedia_url;
+        linkDiv.target = '_blank';
+        linkDiv.textContent = 'Wikipedia記事を見る →';
+        contentDiv.appendChild(linkDiv);
+    }
+
+    // 画像（データベースから取得した場合のみ）
+    if (event.image_path && event.id) {
         const img = document.createElement('img');
         img.className = 'event-image';
-        img.dataset.src = event.image_path; // 遅延読み込み用
+        img.dataset.src = event.image_path;
         img.alt = event.title;
-        img.addEventListener('click', () => openImageModal(event.image_path));
+        img.addEventListener('click', () => openDetailOrModal(event.id, event.image_path));
         img.addEventListener('error', handleImageError);
         contentDiv.appendChild(img);
     }
@@ -110,6 +175,42 @@ function formatDate(dateStr) {
     if (!dateStr) return '';
     const [year, month] = dateStr.split('-');
     return `${year}年${month}月`;
+}
+
+/**
+ * 詳細ページまたはモーダルを開く
+ * @param {number} eventId - イベントID
+ * @param {string} imagePath - 画像パス
+ */
+async function openDetailOrModal(eventId, imagePath) {
+    try {
+        // 詳細データの有無を確認
+        const response = await fetch(`/api/events/${eventId}/details`);
+        if (!response.ok) {
+            throw new Error(`HTTPエラー: ${response.status}`);
+        }
+        const details = await response.json();
+        
+        // 詳細データがある場合は詳細ページへ
+        if (details && details.length > 0) {
+            window.location.href = `/detail.html?id=${eventId}`;
+        } else {
+            // 詳細データがない場合はモーダルで拡大表示
+            openImageModal(imagePath);
+        }
+    } catch (error) {
+        console.error('詳細データの確認に失敗しました:', error);
+        // エラー時はモーダルで表示
+        openImageModal(imagePath);
+    }
+}
+
+/**
+ * 詳細ページを開く
+ * @param {number} eventId - イベントID
+ */
+function openDetailPage(eventId) {
+    window.location.href = `/detail.html?id=${eventId}`;
 }
 
 /**
@@ -200,11 +301,54 @@ function setupModalListeners() {
 async function init() {
     try {
         setupModalListeners();
+        
+        // 検索ボタンのイベントリスナー
+        const searchBtn = document.getElementById('search-btn');
+        const personNameInput = document.getElementById('person-name');
+        const loading = document.getElementById('loading');
+        const container = document.getElementById('timeline-container');
+        
+        searchBtn.addEventListener('click', async () => {
+            const personName = personNameInput.value.trim();
+            
+            if (!personName) {
+                alert('人物名を入力してください');
+                return;
+            }
+            
+            // ローディング表示
+            loading.style.display = 'block';
+            container.innerHTML = '';
+            searchBtn.disabled = true;
+            
+            try {
+                const events = await generateTimeline(personName);
+                renderTimeline(events);
+            } catch (error) {
+                container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">遍歴の取得に失敗しました。もう一度お試しください。</p>';
+            } finally {
+                loading.style.display = 'none';
+                searchBtn.disabled = false;
+            }
+        });
+        
+        // Enterキーで検索
+        personNameInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                searchBtn.click();
+            }
+        });
+        
+        // 初期表示：データベースから取得
         const events = await fetchEvents();
-        renderTimeline(events);
+        if (events.length > 0) {
+            renderTimeline(events);
+        } else {
+            container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">人物名を入力して遍歴を取得してください。</p>';
+        }
     } catch (error) {
         const container = document.getElementById('timeline-container');
-        container.innerHTML = '<p style="text-align: center; color: #e74c3c;">データの読み込みに失敗しました</p>';
+        container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">初期化に失敗しました</p>';
     }
 }
 

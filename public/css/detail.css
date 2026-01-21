@@ -1,0 +1,246 @@
+/* 詳細ページスタイル */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #2c3e50;
+    color: #333;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    background-color: #1a252f;
+    color: white;
+    padding: 1.5rem 2rem;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+}
+
+.back-button {
+    color: white;
+    text-decoration: none;
+    font-size: 1.2rem;
+    padding: 0.5rem 1rem;
+    border-radius: 5px;
+    transition: background-color 0.3s;
+}
+
+.back-button:hover {
+    background-color: rgba(255,255,255,0.1);
+}
+
+header h1 {
+    font-size: 1.8rem;
+    font-weight: 300;
+}
+
+main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+}
+
+#book-container {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    max-width: 1400px;
+    width: 100%;
+}
+
+#book-pages {
+    flex: 1;
+    background: linear-gradient(to right, #8b7355 0%, #a0826d 50%, #8b7355 100%);
+    border-radius: 10px;
+    padding: 2rem;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    position: relative;
+}
+
+#book-pages::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.1), rgba(0,0,0,0.3), rgba(0,0,0,0.1));
+    transform: translateX(-50%);
+}
+
+.page-wrapper {
+    display: flex;
+    gap: 2rem;
+    min-height: 600px;
+}
+
+.page {
+    flex: 1;
+    background: #fefefe;
+    padding: 2rem;
+    border-radius: 5px;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.page img {
+    max-width: 100%;
+    max-height: 400px;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    margin-bottom: 1.5rem;
+}
+
+.page-description {
+    text-align: center;
+    color: #555;
+    font-size: 1.1rem;
+    line-height: 1.6;
+    padding: 0 1rem;
+}
+
+.page.empty {
+    background: linear-gradient(135deg, #f5f5f5 0%, #e8e8e8 100%);
+    color: #999;
+    font-style: italic;
+}
+
+.nav-btn {
+    background-color: rgba(255,255,255,0.9);
+    border: none;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    font-size: 2.5rem;
+    color: #2c3e50;
+    cursor: pointer;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nav-btn:hover:not(:disabled) {
+    background-color: white;
+    transform: scale(1.1);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+}
+
+.nav-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+#page-indicator {
+    margin-top: 2rem;
+    color: white;
+    font-size: 1.1rem;
+    text-align: center;
+}
+
+/* アニメーション */
+.page-turn-left {
+    animation: turnLeft 0.6s ease-in-out;
+}
+
+.page-turn-right {
+    animation: turnRight 0.6s ease-in-out;
+}
+
+@keyframes turnLeft {
+    0% { transform: perspective(1000px) rotateY(0deg); opacity: 1; }
+    50% { transform: perspective(1000px) rotateY(-90deg); opacity: 0.5; }
+    100% { transform: perspective(1000px) rotateY(0deg); opacity: 1; }
+}
+
+@keyframes turnRight {
+    0% { transform: perspective(1000px) rotateY(0deg); opacity: 1; }
+    50% { transform: perspective(1000px) rotateY(90deg); opacity: 0.5; }
+    100% { transform: perspective(1000px) rotateY(0deg); opacity: 1; }
+}
+
+/* レスポンシブデザイン */
+@media screen and (max-width: 1024px) {
+    .page-wrapper {
+        min-height: 500px;
+    }
+
+    .page img {
+        max-height: 300px;
+    }
+}
+
+@media screen and (max-width: 768px) {
+    #book-container {
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .page-wrapper {
+        flex-direction: column;
+        min-height: auto;
+        gap: 1rem;
+    }
+
+    .page {
+        min-height: 400px;
+    }
+
+    #book-pages::before {
+        display: none;
+    }
+
+    .nav-btn {
+        width: 50px;
+        height: 50px;
+        font-size: 2rem;
+    }
+
+    header h1 {
+        font-size: 1.3rem;
+    }
+
+    .back-button {
+        font-size: 1rem;
+    }
+}
+
+@media screen and (max-width: 480px) {
+    main {
+        padding: 1rem;
+    }
+
+    #book-pages {
+        padding: 1rem;
+    }
+
+    .page {
+        padding: 1rem;
+        min-height: 300px;
+    }
+
+    .page img {
+        max-height: 200px;
+    }
+
+    .page-description {
+        font-size: 0.95rem;
+    }
+}

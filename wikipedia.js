@@ -1,0 +1,495 @@
+// Wikipedia API連携モジュール
+const fetch = require('node-fetch');
+
+// Wikipedia REST API のベースURL
+const WIKIPEDIA_API_BASE = 'https://ja.wikipedia.org/api/rest_v1';
+const WIKIPEDIA_SEARCH_API = 'https://ja.wikipedia.org/w/api.php';
+
+// レート制限用の変数
+let lastRequestTime = 0;
+const MIN_REQUEST_INTERVAL = 100; // 100ms = 1秒間に最大10リクエスト
+
+/**
+ * レート制限付きAPIリクエスト
+ * @param {string} url - リクエストURL
+ * @returns {Promise<Response>}
+ */
+async function rateLimitedRequest(url) {
+    const now = Date.now();
+    const timeSinceLastRequest = now - lastRequestTime;
+    
+    if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
+        const waitTime = MIN_REQUEST_INTERVAL - timeSinceLastRequest;
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+    
+    lastRequestTime = Date.now();
+    
+    const response = await fetch(url, {
+        headers: {
+            'User-Agent': 'PersonalTimelineApp/1.0 (Educational Project)',
+            'Accept': 'application/json'
+        }
+    });
+    
+    return response;
+}
+
+/**
+ * 人物名で記事を検索
+ * @param {string} personName - 人物名
+ * @returns {Promise<Object|null>} ページ情報（pageId, title）またはnull
+ */
+async function searchPerson(personName) {
+    try {
+        const searchUrl = `${WIKIPEDIA_SEARCH_API}?action=query&format=json&list=search&srsearch=${encodeURIComponent(personName)}&srlimit=1&utf8=1`;
+        
+        const response = await rateLimitedRequest(searchUrl);
+        
+        if (!response.ok) {
+            throw new Error(`Wikipedia検索APIエラー: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        
+        if (!data.query || !data.query.search || data.query.search.length === 0) {
+            return null;
+        }
+        
+        const firstResult = data.query.search[0];
+        
+        return {
+            pageId: firstResult.pageid,
+            title: firstResult.title
+        };
+    } catch (error) {
+        console.error('Wikipedia検索エラー:', error.message);
+        throw error;
+    }
+}
+
+/**
+ * 記事本文を取得
+ * @param {string} title - 記事タイトル
+ * @returns {Promise<string>} 記事本文（HTML）
+ */
+async function fetchArticleContent(title) {
+    try {
+        const contentUrl = `${WIKIPEDIA_API_BASE}/page/html/${encodeURIComponent(title)}`;
+        
+        const response = await rateLimitedRequest(contentUrl);
+        
+        if (!response.ok) {
+            throw new Error(`Wikipedia記事取得エラー: ${response.status}`);
+        }
+        
+        const html = await response.text();
+        
+        return html;
+    } catch (error) {
+        console.error('Wikipedia記事取得エラー:', error.message);
+        throw error;
+    }
+}
+
+/**
+ * 日付文字列をYYYY-MM形式に変換
+ * @param {string} dateString - 日付文字列（例：「1990年4月」「2013年3月15日」）
+ * @returns {string|null} YYYY-MM形式の日付またはnull
+ */
+function parseDate(dateString) {
+    // 西暦年月のパターンをマッチ
+    const patterns = [
+        /(\d{4})年(\d{1,2})月/,  // 1990年4月
+        /(\d{4})年(\d{1,2})月\d{1,2}日/,  // 1990年4月15日
+        /(\d{4})\/(\d{1,2})/,  // 1990/4
+        /(\d{4})-(\d{1,2})/,   // 1990-4
+        /(\d{4})/   // 1990
+    ];
+    
+    for (const pattern of patterns) {
+        const match = dateString.match(pattern);
+        if (match) {
+            const year = match[1];
+            const month = match[2].padStart(2, '0');
+            return `${year}-${month}`;
+        }
+    }
+    
+    return null;
+}
+
+/**
+ * 説明文をクリーニング
+ * @param {string} text - 説明文
+ * @returns {string} クリーニングされた説明文
+ */
+function cleanDescription(text) {
+    if (!text) return '';
+    
+    // HTMLタグを削除
+    let cleaned = text.replace(/<[^>]*>/g, '');
+    
+    // HTML エンティティをデコード
+    cleaned = cleaned.replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>')
+                    .replace(/&amp;/g, '&')
+                    .replace(/&quot;/g, '"')
+                    .replace(/&#39;/g, "'")
+                    .replace(/&nbsp;/g, ' ');
+    
+    // Wikipediaの参照記号を削除
+    cleaned = cleaned.replace(/\[\d+\]/g, '');
+    cleaned = cleaned.replace(/\[注釈 \d+\]/g, '');
+    cleaned = cleaned.replace(/\[要出典\]/g, '');
+    
+    // 余分な空白を削除
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    
+    return cleaned;
+}
+
+/**
+ * 記事から年表データを抽出
+ * @param {string} html - 記事HTML
+ * @param {string} title - 記事タイトル
+ * @returns {Array} 年表データの配列
+ */
+function extractTimelineData(html, title) {
+    const events = [];
+    
+    // 年表テーブルを探す
+    const tablePattern = /<table[^>]*>(.*?)<\/table>/gis;
+    let tableMatch;
+    
+    while ((tableMatch = tablePattern.exec(html)) !== null) {
+        const tableHtml = tableMatch[1];
+        
+        // テーブルの見出しに年表関連のキーワードが含まれているか確認
+        const hasTimelineHeaders = /西暦|年表|月日|できごと/i.test(tableHtml);
+        
+        // さらに、年号（4桁の数字）を含む行が複数あるかチェック
+        const yearMatches = tableHtml.match(/\d{4}/g);
+        const hasMultipleYears = yearMatches && yearMatches.length >= 3;
+        
+        if (hasTimelineHeaders && hasMultipleYears) {
+            console.log('年表テーブルを発見（年号複数確認）');
+            
+            // テーブル行を抽出
+            const rowPattern = /<tr[^>]*>(.*?)<\/tr>/gis;
+            let rowMatch;
+            let rowCount = 0;
+            
+            while ((rowMatch = rowPattern.exec(tableHtml)) !== null) {
+                const rowHtml = rowMatch[1];
+                rowCount++;
+                
+                // ヘッダー行をスキップ（thタグを含む行）
+                if (/<th/i.test(rowHtml)) {
+                    continue;
+                }
+                
+                // セルを抽出
+                const cells = [];
+                const cellPattern = /<td[^>]*>(.*?)<\/td>/gis;
+                let cellMatch;
+                
+                while ((cellMatch = cellPattern.exec(rowHtml)) !== null) {
+                    const cellContent = cleanDescription(cellMatch[1]);
+                    cells.push(cellContent);
+                }
+                
+                // セルが2つ以上ある場合
+                if (cells.length >= 2) {
+                    let year = '';
+                    let month = '01';
+                    let content = '';
+                    
+                    // パターン1: [西暦, 月日, 内容] または [年, 月日, 内容]
+                    if (cells.length >= 3) {
+                        year = cells[0].trim();
+                        const monthDay = cells[1].trim();
+                        content = cells[2].trim();
+                        
+                        // 月を抽出
+                        const monthMatch = monthDay.match(/(\d{1,2})月/);
+                        if (monthMatch) {
+                            month = monthMatch[1].padStart(2, '0');
+                        }
+                    }
+                    // パターン2: [年月日, 内容] または [年, 内容]
+                    else if (cells.length === 2) {
+                        const firstCell = cells[0].trim();
+                        content = cells[1].trim();
+                        
+                        // 年月を抽出
+                        const dateMatch = firstCell.match(/(\d{4})年(\d{1,2})月/);
+                        if (dateMatch) {
+                            year = dateMatch[1];
+                            month = dateMatch[2].padStart(2, '0');
+                        } else {
+                            year = firstCell;
+                        }
+                    }
+                    
+                    // 西暦を抽出（4桁の数字）
+                    const yearMatch = year.match(/(\d{4})/);
+                    if (!yearMatch) {
+                        continue;
+                    }
+                    
+                    const yearNum = yearMatch[1];
+                    const dateStr = `${yearNum}-${month}`;
+                    
+                    // 内容が空でない、かつ意味のある長さ（10文字以上）の場合のみ追加
+                    if (content && content.length >= 10) {
+                        // タイトルは最初の50文字
+                        let eventTitle = content.substring(0, 50);
+                        if (content.length > 50) {
+                            eventTitle += '...';
+                        }
+                        
+                        // 説明は全文（最大200文字）
+                        let eventDescription = content;
+                        if (eventDescription.length > 200) {
+                            eventDescription = eventDescription.substring(0, 200) + '...';
+                        }
+                        
+                        events.push({
+                            date: dateStr,
+                            title: eventTitle,
+                            description: eventDescription,
+                            category: '経歴',
+                            source: 'wikipedia',
+                            wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+                        });
+                    }
+                }
+                
+                // 最大20件まで
+                if (events.length >= 20) {
+                    break;
+                }
+            }
+            
+            console.log(`テーブルから${events.length}件抽出`);
+            
+            // 年表テーブルからデータが取得できた場合は終了
+            if (events.length > 0) {
+                break;
+            }
+        }
+    }
+    
+    // 年表テーブルが見つからない場合は、従来の方法で抽出
+    if (events.length === 0) {
+        console.log('年表テーブルからデータが取得できないため、本文から抽出');
+        events.push(...extractFromParagraphs(html, title));
+    }
+    
+    return events;
+}
+
+/**
+ * 段落から年表データを抽出（フォールバック）
+ * @param {string} html - 記事HTML
+ * @param {string} title - 記事タイトル
+ * @returns {Array} 年表データの配列
+ */
+function extractFromParagraphs(html, title) {
+    const events = [];
+    
+    // 年表関連セクションのキーワード
+    const timelineSections = ['概要', '年表', '経歴', '略歴', '略年歴', '略年譜', '生涯', '来歴', '活動歴'];
+    
+    // 除外するセクション
+    const excludeSections = ['脚注', '注釈', '出典', '参考文献', '関連項目', '外部リンク'];
+    
+    // セクションを探す
+    let relevantContent = '';
+    
+    // h2, h3タグで区切られたセクションを探す
+    const sectionPattern = /<h[23][^>]*>([^<]+)<\/h[23]>/gi;
+    const sections = [];
+    let match;
+    
+    while ((match = sectionPattern.exec(html)) !== null) {
+        const sectionTitle = match[1].replace(/<[^>]*>/g, '').trim();
+        const sectionStart = match.index;
+        sections.push({ title: sectionTitle, start: sectionStart });
+    }
+    
+    // 関連セクションのコンテンツを抽出
+    for (let i = 0; i < sections.length; i++) {
+        const section = sections[i];
+        const nextSection = sections[i + 1];
+        
+        // 除外セクションをスキップ
+        if (excludeSections.some(keyword => section.title.includes(keyword))) {
+            continue;
+        }
+        
+        // 関連セクションのみ抽出
+        if (timelineSections.some(keyword => section.title.includes(keyword))) {
+            const sectionEnd = nextSection ? nextSection.start : html.length;
+            const sectionContent = html.substring(section.start, sectionEnd);
+            relevantContent += sectionContent;
+        }
+    }
+    
+    // 関連セクションが見つからない場合は、全体から抽出（脚注を除く）
+    if (relevantContent.length === 0) {
+        // 脚注セクションの開始位置を探す
+        let footnoteStart = html.length;
+        for (const section of sections) {
+            if (excludeSections.some(keyword => section.title.includes(keyword))) {
+                footnoteStart = Math.min(footnoteStart, section.start);
+            }
+        }
+        relevantContent = html.substring(0, footnoteStart);
+    }
+    
+    // pタグ内のテキストを抽出
+    const paragraphs = [];
+    const pPattern = /<p[^>]*>(.*?)<\/p>/gs;
+    let pMatch;
+    
+    while ((pMatch = pPattern.exec(relevantContent)) !== null) {
+        const pContent = pMatch[1];
+        paragraphs.push(pContent);
+    }
+    
+    // 日付パターンで検索
+    const foundDates = new Set();
+    
+    for (const paragraph of paragraphs) {
+        let match;
+        const localDatePattern = /(\d{4})年(\d{1,2})月/g;
+        
+        while ((match = localDatePattern.exec(paragraph)) !== null) {
+            const year = match[1];
+            const month = match[2].padStart(2, '0');
+            const dateStr = `${year}-${month}`;
+            
+            // 重複を避ける
+            if (foundDates.has(dateStr)) {
+                continue;
+            }
+            foundDates.add(dateStr);
+            
+            // 段落全体をクリーニング
+            const cleanParagraph = cleanDescription(paragraph);
+            
+            // 日付を含む文を抽出
+            const sentences = cleanParagraph.split(/[。．\n]/);
+            let relevantSentence = '';
+            
+            for (const sentence of sentences) {
+                if (sentence.includes(`${year}年${parseInt(month)}月`)) {
+                    relevantSentence = sentence.trim();
+                    break;
+                }
+            }
+            
+            if (!relevantSentence) {
+                relevantSentence = cleanParagraph.substring(0, 100);
+            }
+            
+            // タイトルを推測（最初の30文字）
+            let eventTitle = relevantSentence.substring(0, 30);
+            if (eventTitle.length < relevantSentence.length) {
+                eventTitle += '...';
+            }
+            
+            // 説明は文全体
+            let eventDescription = relevantSentence;
+            if (eventDescription.length > 150) {
+                eventDescription = eventDescription.substring(0, 150) + '...';
+            }
+            
+            events.push({
+                date: dateStr,
+                title: eventTitle,
+                description: eventDescription,
+                category: '経歴',
+                source: 'wikipedia',
+                wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+            });
+            
+            // 最大15件まで
+            if (events.length >= 15) {
+                break;
+            }
+        }
+        
+        if (events.length >= 15) {
+            break;
+        }
+    }
+    
+    return events;
+}
+
+/**
+ * 人物の年表データを取得（メイン関数）
+ * @param {string} personName - 人物名
+ * @returns {Promise<Object>} { success: boolean, events: Array, message: string }
+ */
+async function fetchPersonTimeline(personName) {
+    try {
+        // 1. 人物を検索
+        console.log(`Wikipedia検索: ${personName}`);
+        const searchResult = await searchPerson(personName);
+        
+        if (!searchResult) {
+            return {
+                success: false,
+                events: [],
+                message: `「${personName}」の記事が見つかりませんでした`
+            };
+        }
+        
+        console.log(`記事発見: ${searchResult.title}`);
+        
+        // 2. 記事本文を取得
+        const html = await fetchArticleContent(searchResult.title);
+        
+        // 3. 年表データを抽出
+        const events = extractTimelineData(html, searchResult.title);
+        
+        if (events.length === 0) {
+            return {
+                success: false,
+                events: [],
+                message: `「${personName}」の年表データを抽出できませんでした`
+            };
+        }
+        
+        // 日付順にソート
+        events.sort((a, b) => a.date.localeCompare(b.date));
+        
+        return {
+            success: true,
+            events: events,
+            message: `${events.length}件の出来事を取得しました`
+        };
+        
+    } catch (error) {
+        console.error('Wikipedia連携エラー:', error);
+        return {
+            success: false,
+            events: [],
+            message: `エラーが発生しました: ${error.message}`
+        };
+    }
+}
+
+module.exports = {
+    searchPerson,
+    fetchArticleContent,
+    extractTimelineData,
+    parseDate,
+    cleanDescription,
+    rateLimitedRequest,
+    fetchPersonTimeline
+};
