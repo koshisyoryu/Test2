@@ -127,8 +127,15 @@ function parseDate(dateString) {
 function cleanDescription(text) {
     if (!text) return '';
     
-    // HTMLタグを削除
-    let cleaned = text.replace(/<[^>]*>/g, '');
+    // HTMLタグを複数回削除（ネストされたタグに対応）
+    let cleaned = text;
+    let previousLength = 0;
+    
+    // タグが完全に削除されるまで繰り返す
+    while (cleaned.length !== previousLength) {
+        previousLength = cleaned.length;
+        cleaned = cleaned.replace(/<[^>]*>/g, '');
+    }
     
     // HTML エンティティをデコード
     cleaned = cleaned.replace(/&lt;/g, '<')
@@ -136,15 +143,22 @@ function cleanDescription(text) {
                     .replace(/&amp;/g, '&')
                     .replace(/&quot;/g, '"')
                     .replace(/&#39;/g, "'")
-                    .replace(/&nbsp;/g, ' ');
+                    .replace(/&nbsp;/g, ' ')
+                    .replace(/&mdash;/g, '—')
+                    .replace(/&ndash;/g, '–');
     
     // Wikipediaの参照記号を削除
     cleaned = cleaned.replace(/\[\d+\]/g, '');
     cleaned = cleaned.replace(/\[注釈 \d+\]/g, '');
     cleaned = cleaned.replace(/\[要出典\]/g, '');
+    cleaned = cleaned.replace(/\[.*?\]/g, ''); // その他の角括弧
     
     // 余分な空白を削除
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    
+    // 残っているHTMLエンティティを削除
+    cleaned = cleaned.replace(/&[a-zA-Z]+;/g, '');
+    cleaned = cleaned.replace(/&#\d+;/g, '');
     
     return cleaned;
 }
@@ -166,7 +180,7 @@ function extractTimelineData(html, title) {
         const tableHtml = tableMatch[1];
         
         // テーブルの見出しに年表関連のキーワードが含まれているか確認
-        const hasTimelineHeaders = /西暦|年表|月日|できごと/i.test(tableHtml);
+        const hasTimelineHeaders = /西暦|年表|年月|月日|できごと/i.test(tableHtml);
         
         // さらに、年号（4桁の数字）を含む行が複数あるかチェック
         const yearMatches = tableHtml.match(/\d{4}/g);
@@ -359,14 +373,183 @@ function extractFromParagraphs(html, title) {
         paragraphs.push(pContent);
     }
     
+    // 和暦を除去してから処理（例：「1990年（平成2年）4月」→「1990年4月」）
+    relevantContent = relevantContent.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
+    
     // 日付パターンで検索
     const foundDates = new Set();
     
+    // 方法1: title属性から年月日を抽出
+    const titleDatePattern = /title="(\d{4})年(\d{1,2})月(\d{1,2})日"/g;
+    const titleYearMonthPattern = /title="(\d{4})年(\d{1,2})月"/g;
+    const titleYearPattern = /title="(\d{4})年"/g;
+    
+    let titleMatch;
+    
+    // title="YYYY年MM月DD日"のパターン
+    while ((titleMatch = titleDatePattern.exec(relevantContent)) !== null) {
+        const year = titleMatch[1];
+        const month = titleMatch[2].padStart(2, '0');
+        const day = titleMatch[3];
+        const dateStr = `${year}-${month}`;
+        
+        if (!foundDates.has(dateStr)) {
+            foundDates.add(dateStr);
+            
+            // 周辺のコンテキストを取得
+            const startPos = Math.max(0, titleMatch.index - 200);
+            const endPos = Math.min(relevantContent.length, titleMatch.index + 300);
+            let context = relevantContent.substring(startPos, endPos);
+            
+            // brタグ以外のHTMLタグを除去
+            context = context.replace(/<br\s*\/?>/gi, '\n'); // brタグは改行に変換
+            context = context.replace(/<(?!br)[^>]*>/gi, ''); // br以外のタグを削除
+            
+            const cleanContext = cleanDescription(context);
+            
+            // 説明文を抽出
+            const sentences = cleanContext.split(/[。．\n]/);
+            let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
+            
+            if (description.length > 150) {
+                description = description.substring(0, 150) + '...';
+            }
+            
+            // タイトルは説明の最初の50文字
+            let eventTitle = description.substring(0, 50);
+            if (description.length > 50) {
+                eventTitle += '...';
+            }
+            
+            events.push({
+                date: dateStr,
+                title: eventTitle,
+                description: description,
+                category: '経歴',
+                source: 'wikipedia',
+                wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+            });
+        }
+    }
+    
+    // title="YYYY年MM月"のパターン
+    while ((titleMatch = titleYearMonthPattern.exec(relevantContent)) !== null) {
+        const year = titleMatch[1];
+        const month = titleMatch[2].padStart(2, '0');
+        const dateStr = `${year}-${month}`;
+        
+        if (!foundDates.has(dateStr)) {
+            foundDates.add(dateStr);
+            
+            // 周辺のコンテキストを取得
+            const startPos = Math.max(0, titleMatch.index - 200);
+            const endPos = Math.min(relevantContent.length, titleMatch.index + 300);
+            let context = relevantContent.substring(startPos, endPos);
+            
+            // brタグ以外のHTMLタグを除去
+            context = context.replace(/<br\s*\/?>/gi, '\n'); // brタグは改行に変換
+            context = context.replace(/<(?!br)[^>]*>/gi, ''); // br以外のタグを削除
+            
+            const cleanContext = cleanDescription(context);
+            
+            // 説明文を抽出
+            const sentences = cleanContext.split(/[。．\n]/);
+            let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
+            
+            if (description.length > 150) {
+                description = description.substring(0, 150) + '...';
+            }
+            
+            // タイトルは説明の最初の50文字
+            let eventTitle = description.substring(0, 50);
+            if (description.length > 50) {
+                eventTitle += '...';
+            }
+            
+            events.push({
+                date: dateStr,
+                title: eventTitle,
+                description: description,
+                category: '経歴',
+                source: 'wikipedia',
+                wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+            });
+        }
+    }
+    
+    // title="YYYY年"のパターン（月は01とする）
+    while ((titleMatch = titleYearPattern.exec(relevantContent)) !== null) {
+        const year = titleMatch[1];
+        const month = '01'; // デフォルトで1月とする
+        const dateStr = `${year}-${month}`;
+        
+        // 既に同じ年月が登録されていないかチェック
+        if (!foundDates.has(dateStr)) {
+            foundDates.add(dateStr);
+            
+            // </a>タグの後ろの内容を取得
+            const afterLinkPos = relevantContent.indexOf('</a>', titleMatch.index);
+            
+            if (afterLinkPos !== -1) {
+                // </a>の後ろから300文字を取得
+                const startPos = afterLinkPos + 4; // '</a>'の長さ分進める
+                const endPos = Math.min(relevantContent.length, startPos + 300);
+                const afterLinkContent = relevantContent.substring(startPos, endPos);
+                const cleanContext = cleanDescription(afterLinkContent);
+                
+                // 説明文を抽出
+                const sentences = cleanContext.split(/[。．\n]/);
+                let description = '';
+                
+                // 最初の有効な文を取得
+                for (const sentence of sentences) {
+                    const trimmed = sentence.trim();
+                    if (trimmed.length > 10) { // 10文字以上の文のみ
+                        description = trimmed;
+                        break;
+                    }
+                }
+                
+                // 有効な説明が見つからない場合は全体を使用
+                if (!description) {
+                    description = cleanContext.substring(0, 100);
+                }
+                
+                if (description.length > 150) {
+                    description = description.substring(0, 150) + '...';
+                }
+                
+                // タイトルは説明の最初の50文字
+                let eventTitle = description.substring(0, 50);
+                if (description.length > 50) {
+                    eventTitle += '...';
+                }
+                
+                // 有効な内容がある場合のみ追加
+                if (description.length > 10) {
+                    events.push({
+                        date: dateStr,
+                        title: eventTitle,
+                        description: description,
+                        category: '経歴',
+                        source: 'wikipedia',
+                        wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+                    });
+                }
+            }
+        }
+    }
+    
+    
+    // 方法2: 段落内の年月パターンで検索（既存の方法）
     for (const paragraph of paragraphs) {
+        // 和暦を除去（例：「1990年（平成2年）4月」→「1990年4月」）
+        let cleanedParagraph = paragraph.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
+        
         let match;
         const localDatePattern = /(\d{4})年(\d{1,2})月/g;
         
-        while ((match = localDatePattern.exec(paragraph)) !== null) {
+        while ((match = localDatePattern.exec(cleanedParagraph)) !== null) {
             const year = match[1];
             const month = match[2].padStart(2, '0');
             const dateStr = `${year}-${month}`;
@@ -377,8 +560,8 @@ function extractFromParagraphs(html, title) {
             }
             foundDates.add(dateStr);
             
-            // 段落全体をクリーニング
-            const cleanParagraph = cleanDescription(paragraph);
+            // 段落全体をクリーニング（和暦除去後）
+            const cleanParagraph = cleanDescription(cleanedParagraph);
             
             // 日付を含む文を抽出
             const sentences = cleanParagraph.split(/[。．\n]/);
@@ -416,13 +599,13 @@ function extractFromParagraphs(html, title) {
                 wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
             });
             
-            // 最大15件まで
-            if (events.length >= 15) {
+            // 最大20件まで
+            if (events.length >= 20) {
                 break;
             }
         }
         
-        if (events.length >= 15) {
+        if (events.length >= 20) {
             break;
         }
     }
@@ -465,13 +648,31 @@ async function fetchPersonTimeline(personName) {
             };
         }
         
+        // 重複を除去（日付とタイトルの組み合わせで判定）
+        const uniqueEvents = [];
+        const seen = new Set();
+        
+        for (const event of events) {
+            // 日付とタイトルの最初の30文字で重複チェック
+            const key = `${event.date}:${event.title.substring(0, 30)}`;
+            
+            if (!seen.has(key)) {
+                seen.add(key);
+                uniqueEvents.push(event);
+            } else {
+                console.log(`重複を除外: ${event.date} - ${event.title.substring(0, 30)}`);
+            }
+        }
+        
+        console.log(`重複除去前: ${events.length}件 → 重複除去後: ${uniqueEvents.length}件`);
+        
         // 日付順にソート
-        events.sort((a, b) => a.date.localeCompare(b.date));
+        uniqueEvents.sort((a, b) => a.date.localeCompare(b.date));
         
         return {
             success: true,
-            events: events,
-            message: `${events.length}件の出来事を取得しました`
+            events: uniqueEvents,
+            message: `${uniqueEvents.length}件の出来事を取得しました`
         };
         
     } catch (error) {
