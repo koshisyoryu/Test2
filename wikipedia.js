@@ -127,17 +127,32 @@ function parseDate(dateString) {
 function cleanDescription(text) {
     if (!text) return '';
     
-    // HTMLタグを複数回削除（ネストされたタグに対応）
     let cleaned = text;
-    let previousLength = 0;
     
-    // タグが完全に削除されるまで繰り返す
-    while (cleaned.length !== previousLength) {
-        previousLength = cleaned.length;
+    // 1. 和暦を除去（例：「1990年（平成2年）4月」→「1990年4月」）
+    cleaned = cleaned.replace(/(\d{4})年[（(]明治\d+年[）)]/g, '$1年');
+    cleaned = cleaned.replace(/(\d{4})年[（(]大正\d+年[）)]/g, '$1年');
+    cleaned = cleaned.replace(/(\d{4})年[（(]昭和\d+年[）)]/g, '$1年');
+    cleaned = cleaned.replace(/(\d{4})年[（(]平成\d+年[）)]/g, '$1年');
+    cleaned = cleaned.replace(/(\d{4})年[（(]令和\d+年[）)]/g, '$1年');
+    cleaned = cleaned.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)]/g, '');
+    
+    // 2. 不要なタグとその中身を削除（参照番号など）
+    cleaned = cleaned.replace(/<sup[^>]*>.*?<\/sup>/gi, '');
+    cleaned = cleaned.replace(/<sub[^>]*>.*?<\/sub>/gi, '');
+    
+    // 3. imgタグを削除（中身なし）
+    cleaned = cleaned.replace(/<img[^>]*>/gi, '');
+    
+    // 4. brタグを空白に変換
+    cleaned = cleaned.replace(/<br\s*\/?>/gi, ' ');
+    
+    // 5. その他のHTMLタグを削除（タグのみ削除、中身は残す）
+    for (let i = 0; i < 5; i++) {
         cleaned = cleaned.replace(/<[^>]*>/g, '');
     }
     
-    // HTML エンティティをデコード
+    // 6. HTML エンティティをデコード
     cleaned = cleaned.replace(/&lt;/g, '<')
                     .replace(/&gt;/g, '>')
                     .replace(/&amp;/g, '&')
@@ -147,18 +162,21 @@ function cleanDescription(text) {
                     .replace(/&mdash;/g, '—')
                     .replace(/&ndash;/g, '–');
     
-    // Wikipediaの参照記号を削除
+    // 7. Wikipediaの参照記号を削除
     cleaned = cleaned.replace(/\[\d+\]/g, '');
     cleaned = cleaned.replace(/\[注釈 \d+\]/g, '');
     cleaned = cleaned.replace(/\[要出典\]/g, '');
     cleaned = cleaned.replace(/\[.*?\]/g, ''); // その他の角括弧
     
-    // 余分な空白を削除
+    // 8. 余分な空白を削除
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
     
-    // 残っているHTMLエンティティを削除
+    // 9. 残っているHTMLエンティティを削除
     cleaned = cleaned.replace(/&[a-zA-Z]+;/g, '');
     cleaned = cleaned.replace(/&#\d+;/g, '');
+    
+    // // 10. 残っている < > 文字を削除
+    // cleaned = cleaned.replace(/[<>]/g, '');
     
     return cleaned;
 }
@@ -209,7 +227,15 @@ function extractTimelineData(html, title) {
                 let cellMatch;
                 
                 while ((cellMatch = cellPattern.exec(rowHtml)) !== null) {
-                    const cellContent = cleanDescription(cellMatch[1]);
+                    // セルの内容からHTMLタグを完全に除去
+                    let cellContent = cellMatch[1];
+                    
+                    // 和暦を除去
+                    cellContent = cellContent.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
+                    cellContent = cellContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)]/g, '');
+                    
+                    // cleanDescriptionでタグを除去
+                    cellContent = cleanDescription(cellContent);
                     cells.push(cellContent);
                 }
                 
@@ -280,8 +306,8 @@ function extractTimelineData(html, title) {
                     }
                 }
                 
-                // 最大20件まで
-                if (events.length >= 20) {
+                // 最大50件まで
+                if (events.length >= 50) {
                     break;
                 }
             }
@@ -296,10 +322,11 @@ function extractTimelineData(html, title) {
     }
     
     // 年表テーブルが見つからない場合は、従来の方法で抽出
-    if (events.length === 0) {
-        console.log('年表テーブルからデータが取得できないため、本文から抽出');
+    // if (events.length === 0) {
+        // console.log('年表テーブルからデータが取得できないため、本文から抽出');
+        console.log('本文から抽出');
         events.push(...extractFromParagraphs(html, title));
-    }
+    // }
     
     return events;
 }
@@ -363,6 +390,9 @@ function extractFromParagraphs(html, title) {
         relevantContent = html.substring(0, footnoteStart);
     }
     
+    // <tbody>タグから</tbody>タグまでの内容を除外
+    relevantContent = relevantContent.replace(/<tbody[^>]*>.*?<\/tbody>/gis, '');
+    
     // pタグ内のテキストを抽出
     const paragraphs = [];
     const pPattern = /<p[^>]*>(.*?)<\/p>/gs;
@@ -375,9 +405,6 @@ function extractFromParagraphs(html, title) {
     
     // 和暦を除去してから処理（例：「1990年（平成2年）4月」→「1990年4月」）
     relevantContent = relevantContent.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
-    
-    // 日付パターンで検索
-    const foundDates = new Set();
     
     // 方法1: title属性から年月日を抽出
     const titleDatePattern = /title="(\d{4})年(\d{1,2})月(\d{1,2})日"/g;
@@ -393,31 +420,29 @@ function extractFromParagraphs(html, title) {
         const day = titleMatch[3];
         const dateStr = `${year}-${month}`;
         
-        if (!foundDates.has(dateStr)) {
-            foundDates.add(dateStr);
-            
-            // 周辺のコンテキストを取得
-            const startPos = Math.max(0, titleMatch.index - 200);
-            const endPos = Math.min(relevantContent.length, titleMatch.index + 300);
-            let context = relevantContent.substring(startPos, endPos);
-            
-            // brタグ以外のHTMLタグを除去
-            context = context.replace(/<br\s*\/?>/gi, '\n'); // brタグは改行に変換
-            context = context.replace(/<(?!br)[^>]*>/gi, ''); // br以外のタグを削除
-            
-            const cleanContext = cleanDescription(context);
-            
-            // 説明文を抽出
-            const sentences = cleanContext.split(/[。．\n]/);
-            let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
-            
-            if (description.length > 150) {
-                description = description.substring(0, 150) + '...';
-            }
-            
-            // タイトルは説明の最初の50文字
-            let eventTitle = description.substring(0, 50);
-            if (description.length > 50) {
+        // 周辺のコンテキストを取得
+        const startPos = Math.max(0, titleMatch.index - 200);
+        const endPos = Math.min(relevantContent.length, titleMatch.index + 300);
+        let context = relevantContent.substring(startPos, endPos);
+        
+        // 和暦を除去
+        context = context.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
+        context = context.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)]/g, '');
+        
+        // HTMLタグを除去
+        const cleanContext = cleanDescription(context);
+        
+        // 説明文を抽出
+        const sentences = cleanContext.split(/[。．\n]/);
+        let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
+        
+        if (description.length > 150) {
+            description = description.substring(0, 150) + '...';
+        }
+        
+        // タイトルは説明の最初の50文字
+        let eventTitle = description.substring(0, 50);
+            if (description.length > 20) {
                 eventTitle += '...';
             }
             
@@ -429,7 +454,6 @@ function extractFromParagraphs(html, title) {
                 source: 'wikipedia',
                 wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
             });
-        }
     }
     
     // title="YYYY年MM月"のパターン
@@ -438,19 +462,17 @@ function extractFromParagraphs(html, title) {
         const month = titleMatch[2].padStart(2, '0');
         const dateStr = `${year}-${month}`;
         
-        if (!foundDates.has(dateStr)) {
-            foundDates.add(dateStr);
-            
-            // 周辺のコンテキストを取得
-            const startPos = Math.max(0, titleMatch.index - 200);
-            const endPos = Math.min(relevantContent.length, titleMatch.index + 300);
-            let context = relevantContent.substring(startPos, endPos);
-            
-            // brタグ以外のHTMLタグを除去
-            context = context.replace(/<br\s*\/?>/gi, '\n'); // brタグは改行に変換
-            context = context.replace(/<(?!br)[^>]*>/gi, ''); // br以外のタグを削除
-            
-            const cleanContext = cleanDescription(context);
+        // 周辺のコンテキストを取得
+        const startPos = Math.max(0, titleMatch.index - 200);
+        const endPos = Math.min(relevantContent.length, titleMatch.index + 300);
+        let context = relevantContent.substring(startPos, endPos);
+        
+        // 和暦を除去
+        context = context.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
+        context = context.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)]/g, '');
+        
+        // HTMLタグを除去
+        const cleanContext = cleanDescription(context);
             
             // 説明文を抽出
             const sentences = cleanContext.split(/[。．\n]/);
@@ -474,27 +496,58 @@ function extractFromParagraphs(html, title) {
                 source: 'wikipedia',
                 wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
             });
-        }
     }
     
-    // title="YYYY年"のパターン（月は01とする）
+    // title="YYYY年"のパターン（月はxxとする）
     while ((titleMatch = titleYearPattern.exec(relevantContent)) !== null) {
         const year = titleMatch[1];
-        const month = '01'; // デフォルトで1月とする
-        const dateStr = `${year}-${month}`;
+        let month = 'xx'; // デフォルト
+        let dateStr = `${year}-${month}`;
         
-        // 既に同じ年月が登録されていないかチェック
-        if (!foundDates.has(dateStr)) {
-            foundDates.add(dateStr);
+        // </a>タグの後ろから</p>タグまたは次の日付までの内容を取得
+        const afterLinkPos = relevantContent.indexOf('</a>', titleMatch.index);
+        
+        if (afterLinkPos !== -1) {
+            // </a>の後ろから開始
+            const startPos = afterLinkPos + 4; // '</a>'の長さ分進める
             
-            // </a>タグの後ろの内容を取得
-            const afterLinkPos = relevantContent.indexOf('</a>', titleMatch.index);
-            
-            if (afterLinkPos !== -1) {
-                // </a>の後ろから300文字を取得
-                const startPos = afterLinkPos + 4; // '</a>'の長さ分進める
-                const endPos = Math.min(relevantContent.length, startPos + 300);
-                const afterLinkContent = relevantContent.substring(startPos, endPos);
+            // </p>タグの位置を検索
+            const closingPPos = relevantContent.indexOf('</p>', startPos);
+                
+                // 次の日付パターンの位置を検索（YYYY年MM月またはYYYY年）
+                const nextDatePattern = /\d{4}年(\d{1,2}月)?/g;
+                nextDatePattern.lastIndex = startPos;
+                const nextDateMatch = nextDatePattern.exec(relevantContent);
+                
+                let endPos;
+                if (closingPPos !== -1 ) {
+                    // </p>が見つかった場合
+                    endPos = closingPPos;
+                } else if (nextDateMatch && nextDateMatch.index > startPos) {
+                    // 次の日付が見つかった場合
+                    endPos = nextDateMatch.index;
+                } else {
+                    // どちらも見つからない場合は300文字まで
+                    endPos = Math.min(relevantContent.length, startPos + 300);
+                }
+                // if (closingPPos !== -1 && (!nextDateMatch || closingPPos < nextDateMatch.index)) {
+                //     // </p>が見つかり、次の日付より前にある場合
+                //     endPos = closingPPos;
+                // } else if (nextDateMatch && nextDateMatch.index > startPos) {
+                //     // 次の日付が見つかった場合
+                //     endPos = nextDateMatch.index;
+                // } else {
+                //     // どちらも見つからない場合は300文字まで
+                //     endPos = Math.min(relevantContent.length, startPos + 300);
+                // }
+                
+                let afterLinkContent = relevantContent.substring(startPos, endPos);
+                
+                // 和暦を除去
+                afterLinkContent = afterLinkContent.replace(/(\d{4})年[（(][^）)]+[）)](\d{1,2})月/g, '$1年$2月');
+                afterLinkContent = afterLinkContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)]/g, '');
+                
+                // HTMLタグを除去
                 const cleanContext = cleanDescription(afterLinkContent);
                 
                 // 説明文を抽出
@@ -515,6 +568,23 @@ function extractFromParagraphs(html, title) {
                     description = cleanContext.substring(0, 100);
                 }
                 
+                // 先頭の"）"や句読点を除去
+                description = description.replace(/^[）、。，．-\s]+/, '');
+                
+                // 先頭が月日または月の場合、日付を更新
+                const monthDayMatch = description.match(/^(\d{1,2})月(\d{1,2})日/);
+                const monthOnlyMatch = description.match(/^(\d{1,2})月/);
+                
+                if (monthDayMatch) {
+                    // 月日が見つかった場合
+                    month = monthDayMatch[1].padStart(2, '0');
+                    dateStr = `${year}-${month}`;
+                } else if (monthOnlyMatch) {
+                    // 月のみが見つかった場合
+                    month = monthOnlyMatch[1].padStart(2, '0');
+                    dateStr = `${year}-${month}`;
+                }
+                
                 if (description.length > 150) {
                     description = description.substring(0, 150) + '...';
                 }
@@ -525,8 +595,11 @@ function extractFromParagraphs(html, title) {
                     eventTitle += '...';
                 }
                 
+                // 先頭の"）"や句読点を除去
+                eventTitle = eventTitle.replace(/^[）、。，．-\s]+/, '');
+                
                 // 有効な内容がある場合のみ追加
-                if (description.length > 10) {
+                if (description.length > 10 && eventTitle.length > 0) {
                     events.push({
                         date: dateStr,
                         title: eventTitle,
@@ -536,7 +609,6 @@ function extractFromParagraphs(html, title) {
                         wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
                     });
                 }
-            }
         }
     }
     
@@ -553,12 +625,6 @@ function extractFromParagraphs(html, title) {
             const year = match[1];
             const month = match[2].padStart(2, '0');
             const dateStr = `${year}-${month}`;
-            
-            // 重複を避ける
-            if (foundDates.has(dateStr)) {
-                continue;
-            }
-            foundDates.add(dateStr);
             
             // 段落全体をクリーニング（和暦除去後）
             const cleanParagraph = cleanDescription(cleanedParagraph);
@@ -578,8 +644,8 @@ function extractFromParagraphs(html, title) {
                 relevantSentence = cleanParagraph.substring(0, 100);
             }
             
-            // タイトルを推測（最初の30文字）
-            let eventTitle = relevantSentence.substring(0, 30);
+            // タイトルを推測（最初の50文字）
+            let eventTitle = relevantSentence.substring(0, 50);
             if (eventTitle.length < relevantSentence.length) {
                 eventTitle += '...';
             }
@@ -652,27 +718,13 @@ async function fetchPersonTimeline(personName) {
         const uniqueEvents = [];
         const seen = new Set();
         
-        for (const event of events) {
-            // 日付とタイトルの最初の30文字で重複チェック
-            const key = `${event.date}:${event.title.substring(0, 30)}`;
-            
-            if (!seen.has(key)) {
-                seen.add(key);
-                uniqueEvents.push(event);
-            } else {
-                console.log(`重複を除外: ${event.date} - ${event.title.substring(0, 30)}`);
-            }
-        }
-        
-        console.log(`重複除去前: ${events.length}件 → 重複除去後: ${uniqueEvents.length}件`);
-        
         // 日付順にソート
-        uniqueEvents.sort((a, b) => a.date.localeCompare(b.date));
+        events.sort((a, b) => a.date.localeCompare(b.date));
         
         return {
             success: true,
-            events: uniqueEvents,
-            message: `${uniqueEvents.length}件の出来事を取得しました`
+            events: events,
+            message: `${events.length}件の出来事を取得しました`
         };
         
     } catch (error) {

@@ -60,15 +60,29 @@ function renderTimeline(events) {
         return;
     }
 
+    // 重複を除外（日付とタイトルの組み合わせで判定）
+    const uniqueEvents = [];
+    const seen = new Set();
+    
+    for (const event of events) {
+        // 日付とタイトルで重複チェック
+        const key = `${event.date}:${event.title}`;
+        
+        if (!seen.has(key)) {
+            seen.add(key);
+            uniqueEvents.push(event);
+        }
+    }
+
     // データソースが混在している場合のみ凡例を表示
-    const hasSources = events.some(e => e.source);
+    const hasSources = uniqueEvents.some(e => e.source);
     if (hasSources) {
         legend.style.display = 'flex';
     } else {
         legend.style.display = 'none';
     }
 
-    events.forEach((event, index) => {
+    uniqueEvents.forEach((event, index) => {
         const eventElement = createEventElement(event, index);
         container.appendChild(eventElement);
     });
