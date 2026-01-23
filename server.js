@@ -126,7 +126,8 @@ app.post('/api/generate-timeline', async (req, res, next) => {
             events: savedEvents, 
             personName,
             source: wikipediaResult.success ? 'wikipedia' : 'sample',
-            message: wikipediaResult.message
+            message: wikipediaResult.message,
+            wikipediaUrl: wikipediaResult.wikipediaUrl
         });
     } catch (err) {
         console.error('遍歴生成エラー:', err);

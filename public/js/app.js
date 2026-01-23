@@ -3,7 +3,7 @@
 /**
  * AIで人物の遍歴を生成
  * @param {string} personName - 人物名
- * @returns {Promise<Array>}
+ * @returns {Promise<Object>} { events: Array, ... }
  */
 async function generateTimeline(personName) {
     try {
@@ -20,7 +20,7 @@ async function generateTimeline(personName) {
         }
         
         const data = await response.json();
-        return data.events;
+        return data; // 全体のdataを返す
     } catch (error) {
         console.error('遍歴生成に失敗しました:', error);
         throw error;
@@ -49,7 +49,7 @@ async function fetchEvents() {
  * タイムラインをレンダリング
  * @param {Array} events - 出来事の配列
  */
-function renderTimeline(events) {
+async function renderTimeline(events) {
     const container = document.getElementById('timeline-container');
     const legend = document.getElementById('data-source-legend');
     container.innerHTML = '';
@@ -115,27 +115,17 @@ function createEventElement(event, index) {
     dateDiv.className = 'event-date';
     dateDiv.textContent = formatDate(event.date);
 
-    // タイトル
+    // タイトル（クリック可能）
     const titleDiv = document.createElement('div');
-    titleDiv.className = 'event-title';
+    titleDiv.className = 'event-title clickable';
     titleDiv.textContent = event.title;
-
-    // 説明
-    const descDiv = document.createElement('div');
-    descDiv.className = 'event-description';
-    descDiv.textContent = event.description || '';
+    titleDiv.style.cursor = 'pointer';
+    titleDiv.addEventListener('click', () => {
+        showEventDetail(event);
+    });
 
     contentDiv.appendChild(dateDiv);
     contentDiv.appendChild(titleDiv);
-    contentDiv.appendChild(descDiv);
-
-    // カテゴリ
-    if (event.category) {
-        const categorySpan = document.createElement('span');
-        categorySpan.className = 'event-category';
-        categorySpan.textContent = event.category;
-        contentDiv.appendChild(categorySpan);
-    }
 
     // データソース表示
     if (event.source) {
@@ -151,27 +141,6 @@ function createEventElement(event, index) {
         sourceDiv.appendChild(sourceIndicator);
         sourceDiv.appendChild(sourceText);
         contentDiv.appendChild(sourceDiv);
-    }
-
-    // Wikipedia URLリンク
-    if (event.wikipedia_url) {
-        const linkDiv = document.createElement('a');
-        linkDiv.className = 'wikipedia-link';
-        linkDiv.href = event.wikipedia_url;
-        linkDiv.target = '_blank';
-        linkDiv.textContent = 'Wikipedia記事を見る →';
-        contentDiv.appendChild(linkDiv);
-    }
-
-    // 画像（データベースから取得した場合のみ）
-    if (event.image_path && event.id) {
-        const img = document.createElement('img');
-        img.className = 'event-image';
-        img.dataset.src = event.image_path;
-        img.alt = event.title;
-        img.addEventListener('click', () => openDetailOrModal(event.id, event.image_path));
-        img.addEventListener('error', handleImageError);
-        contentDiv.appendChild(img);
     }
 
     eventDiv.appendChild(contentDiv);
@@ -225,6 +194,32 @@ async function openDetailOrModal(eventId, imagePath) {
  */
 function openDetailPage(eventId) {
     window.location.href = `/detail.html?id=${eventId}`;
+}
+
+/**
+ * イベント詳細を表示
+ * @param {Object} event - イベントオブジェクト
+ */
+function showEventDetail(event) {
+    const modal = document.getElementById('detail-modal');
+    const modalContent = document.getElementById('detail-content');
+    
+    // 詳細コンテンツを作成
+    modalContent.innerHTML = `
+        <div class="detail-date">${formatDate(event.date)}</div>
+        <div class="detail-title">${event.title}</div>
+        <div class="detail-description">${event.description || ''}</div>
+    `;
+    
+    modal.style.display = 'block';
+}
+
+/**
+ * 詳細モーダルを閉じる
+ */
+function closeDetailModal() {
+    const modal = document.getElementById('detail-modal');
+    modal.style.display = 'none';
 }
 
 /**
@@ -311,18 +306,29 @@ function setupModalListeners() {
 
 /**
  * 人物画像を表示
+ * @param {string} wikipediaUrl - Wikipedia URL（オプション）
  */
-async function displayPersonImage() {
+async function displayPersonImage(wikipediaUrl = null) {
     try {
+        console.log('displayPersonImage called with URL:', wikipediaUrl);
         const response = await fetch('/api/person-image');
         if (!response.ok) {
             throw new Error(`HTTPエラー: ${response.status}`);
         }
         const data = await response.json();
+        console.log('Image data:', data);
         
         const imageContainer = document.getElementById('person-image-container');
         if (data.imageUrl) {
-            imageContainer.innerHTML = `<img src="${data.imageUrl}" alt="人物画像" class="person-image">`;
+            let htmlContent = `<img src="${data.imageUrl}" alt="人物画像" class="person-image">`;
+            if (wikipediaUrl) {
+                console.log('Adding Wikipedia link:', wikipediaUrl);
+                htmlContent += `<div class="wikipedia-link"><a href="${wikipediaUrl}" target="_blank" rel="noopener noreferrer">Wikipediaで詳細を見る</a></div>`;
+            } else {
+                console.log('No Wikipedia URL provided');
+            }
+            
+            imageContainer.innerHTML = htmlContent;
             imageContainer.style.display = 'block';
         } else {
             imageContainer.style.display = 'none';
@@ -361,9 +367,20 @@ async function init() {
             searchBtn.disabled = true;
             
             try {
-                const events = await generateTimeline(personName);
-                renderTimeline(events);
-                await displayPersonImage(); // 画像を表示
+                const data = await generateTimeline(personName);
+                console.log('Generated data:', data);
+                
+                // eventsとWikipedia URLを取得
+                const events = data.events || [];
+                const wikipediaUrl = data.wikipediaUrl || null;
+                
+                console.log('Wikipedia URL from response:', wikipediaUrl);
+                
+                // タイムラインをレンダリング
+                await renderTimeline(events);
+                
+                // 画像とWikipediaリンクを表示
+                await displayPersonImage(wikipediaUrl);
             } catch (error) {
                 container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">遍歴の取得に失敗しました。もう一度お試しください。</p>';
             } finally {

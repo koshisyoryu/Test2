@@ -36,13 +36,29 @@ async function rateLimitedRequest(url) {
 }
 
 /**
- * 人物名で記事を検索
+ * 人物名で記事を検索（ページタイトル直接指定方式）
  * @param {string} personName - 人物名
  * @returns {Promise<Object|null>} ページ情報（pageId, title）またはnull
  */
 async function searchPerson(personName) {
     try {
-        const searchUrl = `${WIKIPEDIA_SEARCH_API}?action=query&format=json&list=search&srsearch=${encodeURIComponent(personName)}&srlimit=1&utf8=1`;
+        // 方法1: ページタイトルで直接アクセスを試みる
+        const directUrl = `${WIKIPEDIA_API_BASE}/page/summary/${encodeURIComponent(personName)}`;
+        
+        const directResponse = await rateLimitedRequest(directUrl);
+        
+        if (directResponse.ok) {
+            const data = await directResponse.json();
+            console.log(`直接アクセス成功: ${personName} → ${data.title}`);
+            return {
+                pageId: data.pageid,
+                title: data.title
+            };
+        }
+        
+        // 方法2: 直接アクセスが失敗した場合は検索APIを使用
+        console.log(`直接アクセス失敗、検索APIを使用: ${personName}`);
+        const searchUrl = `${WIKIPEDIA_SEARCH_API}?action=query&format=json&list=search&srsearch=${encodeURIComponent(personName)}&srlimit=5&utf8=1`;
         
         const response = await rateLimitedRequest(searchUrl);
         
@@ -56,11 +72,42 @@ async function searchPerson(personName) {
             return null;
         }
         
-        const firstResult = data.query.search[0];
+        const results = data.query.search;
+        
+        // デバッグ: 全検索結果を表示
+        console.log(`検索: "${personName}" の結果:`);
+        results.forEach((r, i) => {
+            console.log(`  ${i + 1}. ${r.title}`);
+        });
+        
+        // 優先順位付けマッチング
+        // 1. 完全一致
+        let bestMatch = results.find(r => r.title === personName);
+        let matchType = '完全一致';
+        
+        // 2. 前方一致
+        if (!bestMatch) {
+            bestMatch = results.find(r => r.title.startsWith(personName));
+            matchType = '前方一致';
+        }
+        
+        // 3. 部分一致
+        if (!bestMatch) {
+            bestMatch = results.find(r => r.title.includes(personName));
+            matchType = '部分一致';
+        }
+        
+        // 4. デフォルト：最初の結果
+        if (!bestMatch) {
+            bestMatch = results[0];
+            matchType = 'デフォルト';
+        }
+        
+        console.log(`選択: ${bestMatch.title} (${matchType})`);
         
         return {
-            pageId: firstResult.pageid,
-            title: firstResult.title
+            pageId: bestMatch.pageid,
+            title: bestMatch.title
         };
     } catch (error) {
         console.error('Wikipedia検索エラー:', error.message);
@@ -471,23 +518,23 @@ function extractFromParagraphs(html, title) {
         const sentences = cleanContext.split(/[。．\n]/);
         let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
         
-        if (description.length > 150) {
-            description = description.substring(0, 150) + '...';
+        if (description.length > 200) {
+            description = description.substring(0, 200) + '...';
         }
         
-        // タイトルは説明の最初の50文字
-        let eventTitle = description.substring(0, 50);
-            if (description.length > 20) {
-                eventTitle += '...';
-            }
-            
-            events.push({
-                date: dateStr,
-                title: eventTitle,
-                description: description,
-                category: '経歴',
-                source: 'wikipedia',
-                wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+        // タイトルは説明の最初の20文字
+        let eventTitle = description.substring(0, 20);
+        if (description.length > 20) {
+            eventTitle += '...';
+        }
+        
+        events.push({
+            date: dateStr,
+            title: eventTitle,
+            description: description,
+            category: '経歴',
+            source: 'wikipedia',
+            wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
             });
     }
     
@@ -508,29 +555,29 @@ function extractFromParagraphs(html, title) {
         
         // HTMLタグを除去
         const cleanContext = cleanDescription(context);
-            
-            // 説明文を抽出
-            const sentences = cleanContext.split(/[。．\n]/);
-            let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
-            
-            if (description.length > 150) {
-                description = description.substring(0, 150) + '...';
-            }
-            
-            // タイトルは説明の最初の50文字
-            let eventTitle = description.substring(0, 50);
-            if (description.length > 50) {
-                eventTitle += '...';
-            }
-            
-            events.push({
-                date: dateStr,
-                title: eventTitle,
-                description: description,
-                category: '経歴',
-                source: 'wikipedia',
-                wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
-            });
+        
+        // 説明文を抽出
+        const sentences = cleanContext.split(/[。．\n]/);
+        let description = sentences.length > 0 ? sentences[0].trim() : cleanContext.substring(0, 100);
+        
+        if (description.length > 200) {
+            description = description.substring(0, 200) + '...';
+        }
+        
+        // タイトルは説明の最初の20文字
+        let eventTitle = description.substring(0, 20);
+        if (description.length > 20) {
+            eventTitle += '...';
+        }
+        
+        events.push({
+            date: dateStr,
+            title: eventTitle,
+            description: description,
+            category: '経歴',
+            source: 'wikipedia',
+            wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+        });
     }
     
     // title="YYYY年"のパターン（月はxxとする）
@@ -609,19 +656,23 @@ function extractFromParagraphs(html, title) {
                     // 月日が見つかった場合
                     month = monthDayMatch[1].padStart(2, '0');
                     dateStr = `${year}-${month}`;
+                    // 説明文から月日を除去
+                    description = description.replace(/^\d{1,2}月\d{1,2}日[、\s]*/, '');
                 } else if (monthOnlyMatch) {
                     // 月のみが見つかった場合
                     month = monthOnlyMatch[1].padStart(2, '0');
                     dateStr = `${year}-${month}`;
+                    // 説明文から月を除去
+                    description = description.replace(/^\d{1,2}月[、\s]*/, '');
                 }
                 
-                if (description.length > 150) {
-                    description = description.substring(0, 150) + '...';
+                if (description.length > 200) {
+                    description = description.substring(0, 200) + '...';
                 }
                 
-                // タイトルは説明の最初の50文字
-                let eventTitle = description.substring(0, 50);
-                if (description.length > 50) {
+                // タイトルは説明の最初の20文字
+                let eventTitle = description.substring(0, 20);
+                if (description.length > 20) {
                     eventTitle += '...';
                 }
                 
@@ -674,16 +725,16 @@ function extractFromParagraphs(html, title) {
                 relevantSentence = cleanParagraph.substring(0, 100);
             }
             
-            // タイトルを推測（最初の50文字）
-            let eventTitle = relevantSentence.substring(0, 50);
+            // タイトルを推測（最初の20文字）
+            let eventTitle = relevantSentence.substring(0, 20);
             if (eventTitle.length < relevantSentence.length) {
                 eventTitle += '...';
             }
             
             // 説明は文全体
             let eventDescription = relevantSentence;
-            if (eventDescription.length > 150) {
-                eventDescription = eventDescription.substring(0, 150) + '...';
+            if (eventDescription.length > 200) {
+                eventDescription = eventDescription.substring(0, 200) + '...';
             }
             
             events.push({
@@ -725,11 +776,16 @@ async function fetchPersonTimeline(personName) {
                 success: false,
                 events: [],
                 imageUrl: null,
+                wikipediaUrl: null,
                 message: `「${personName}」の記事が見つかりませんでした`
             };
         }
         
         console.log(`記事発見: ${searchResult.title}`);
+        
+        // Wikipedia URLを生成
+        const wikipediaUrl = `https://ja.wikipedia.org/wiki/${encodeURIComponent(searchResult.title)}`;
+        console.log(`Wikipedia URL: ${wikipediaUrl}`);
         
         // 2. 記事本文を取得
         const html = await fetchArticleContent(searchResult.title);
@@ -746,21 +802,22 @@ async function fetchPersonTimeline(personName) {
                 success: false,
                 events: [],
                 imageUrl: imageUrl,
+                wikipediaUrl: wikipediaUrl,
                 message: `「${personName}」の年表データを抽出できませんでした`
             };
         }
         
-        // 重複を除去（日付とタイトルの組み合わせで判定）
-        const uniqueEvents = [];
-        const seen = new Set();
-        
         // 日付順にソート
         events.sort((a, b) => a.date.localeCompare(b.date));
+        
+        // 最初のイベントのwikipedia_urlを使用（実際に使用されたページのURL）
+        const actualWikipediaUrl = events.length > 0 && events[0].wikipedia_url ? events[0].wikipedia_url : wikipediaUrl;
         
         return {
             success: true,
             events: events,
             imageUrl: imageUrl,
+            wikipediaUrl: actualWikipediaUrl,
             message: `${events.length}件の出来事を取得しました`
         };
         
@@ -770,6 +827,7 @@ async function fetchPersonTimeline(personName) {
             success: false,
             events: [],
             imageUrl: null,
+            wikipediaUrl: null,
             message: `エラーが発生しました: ${error.message}`
         };
     }

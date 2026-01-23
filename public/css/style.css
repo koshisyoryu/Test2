@@ -110,7 +110,7 @@ main {
 /* タイムライン */
 #timeline-container {
     position: relative;
-    padding: 2rem 0;
+    padding: 0;
 }
 
 /* タイムライン縦線 */
@@ -132,7 +132,7 @@ main {
 /* 出来事カード */
 .timeline-event {
     position: relative;
-    margin-bottom: 4rem;
+    margin-bottom: 1rem;
     display: flex;
     align-items: center;
     animation: fadeInUp 0.6s ease-out;
@@ -161,7 +161,7 @@ main {
     width: 45%;
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(10px);
-    padding: 2rem;
+    padding: 1rem;
     border-radius: 15px;
     box-shadow: 0 8px 32px rgba(0,0,0,0.1);
     transition: all 0.3s ease;
@@ -175,7 +175,7 @@ main {
     top: 0;
     left: 0;
     right: 0;
-    height: 4px;
+    height: 11px;
     background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
 }
 
@@ -192,14 +192,14 @@ main {
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0;
     display: inline-block;
 }
 
 .event-title {
-    font-size: 1.8rem;
-    font-weight: 700;
-    margin-bottom: 0.8rem;
+    font-size: 1.5rem;
+    font-weight: 500;
+    margin-bottom: 0;
     color: #2c3e50;
 }
 
@@ -330,7 +330,7 @@ main {
 .legend {
     display: flex;
     justify-content: center;
-    gap: 2rem;
+    gap: 1rem;
     margin-bottom: 2rem;
     padding: 1rem;
     background: rgba(255, 255, 255, 0.9);
@@ -370,7 +370,7 @@ main {
     gap: 0.4rem;
     font-size: 0.85rem;
     color: #666;
-    margin-top: 0.5rem;
+    margin-top: 0;
     padding: 0.3rem 0.8rem;
     background: rgba(0,0,0,0.05);
     border-radius: 12px;
@@ -383,7 +383,7 @@ main {
 
 /* Wikipedia URLリンク */
 .wikipedia-link {
-    display: inline-block;
+    display: flex;
     margin-top: 0.5rem;
     color: #1976d2;
     text-decoration: none;
@@ -475,4 +475,65 @@ main {
     box-shadow: 0 8px 30px rgba(0,0,0,0.3);
     object-fit: cover;
     border: 4px solid rgba(255, 255, 255, 0.9);
+}
+
+/* Wikipediaリンク */
+.wikipedia-link {
+    margin-top: 1rem;
+    text-align: center;
+}
+
+.wikipedia-link a {
+    color: black;
+    text-decoration: none;
+    font-weight: 600;
+    padding: 0.5rem 1.5rem;
+    background-color: red;
+    border: 2px solid red;
+    border-radius: 20px;
+    display: inline-block;
+    transition: all 0.3s ease;
+    margin: auto;
+}
+
+.wikipedia-link a:hover {
+    background: #667eea;
+    border: 2px solid white;
+    color: white;
+}
+
+/* 詳細モーダル */
+.detail-modal-content {
+    background: white;
+    padding: 2rem;
+    border-radius: 15px;
+    max-width: 600px;
+    margin: 5% auto;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+}
+
+.detail-date {
+    color: #667eea;
+    font-weight: 600;
+    font-size: 1.1rem;
+    margin-bottom: 1rem;
+}
+
+.detail-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #2c3e50;
+    margin-bottom: 1.5rem;
+}
+
+.detail-description {
+    font-size: 1rem;
+    line-height: 1.8;
+    color: #555;
+}
+
+/* タイトルをクリック可能に */
+.event-title.clickable:hover {
+    color: #667eea;
+    text-decoration: underline;
 }
