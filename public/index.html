@@ -10,12 +10,8 @@
     <header>
         <h1>個人遍歴年表</h1>
         <div class="search-container">
-            <input type="text" id="person-name" placeholder="人物名を入力してください（例：スティーブ・ジョブズ）">
-            </input>
+            <input type="text" id="person-name" placeholder="人物名を入力してください（例：夏目漱石）">
             <button id="search-btn">遍歴を取得
-<!--                <script async src="https://cse.google.com/cse.js?cx=747b3efce4b4843af">
-                    </script>
-                    <div class="gcse-search"></div>  -->
             </button>
         </div>
     </header>
@@ -24,7 +20,11 @@
             <div class="spinner"></div>
             <p>Wikipediaから情報を取得しています...</p>
         </div>
+        <div id="person-image-container" class="person-image-container" style="display: none;"></div>
         <div id="data-source-legend" class="legend" style="display: none;">
+            <div>
+                <p>どちらから取得されたものか表しています</p>
+            </div>
             <div class="legend-item">
                 <span class="source-indicator wikipedia"></span>
                 <span>Wikipedia</span>

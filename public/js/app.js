@@ -310,6 +310,31 @@ function setupModalListeners() {
 }
 
 /**
+ * 人物画像を表示
+ */
+async function displayPersonImage() {
+    try {
+        const response = await fetch('/api/person-image');
+        if (!response.ok) {
+            throw new Error(`HTTPエラー: ${response.status}`);
+        }
+        const data = await response.json();
+        
+        const imageContainer = document.getElementById('person-image-container');
+        if (data.imageUrl) {
+            imageContainer.innerHTML = `<img src="${data.imageUrl}" alt="人物画像" class="person-image">`;
+            imageContainer.style.display = 'block';
+        } else {
+            imageContainer.style.display = 'none';
+        }
+    } catch (error) {
+        console.error('画像の取得に失敗しました:', error);
+        const imageContainer = document.getElementById('person-image-container');
+        imageContainer.style.display = 'none';
+    }
+}
+
+/**
  * アプリケーション初期化
  */
 async function init() {
@@ -338,6 +363,7 @@ async function init() {
             try {
                 const events = await generateTimeline(personName);
                 renderTimeline(events);
+                await displayPersonImage(); // 画像を表示
             } catch (error) {
                 container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">遍歴の取得に失敗しました。もう一度お試しください。</p>';
             } finally {

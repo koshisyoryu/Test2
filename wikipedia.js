@@ -93,6 +93,41 @@ async function fetchArticleContent(title) {
 }
 
 /**
+ * 記事から最初の画像URLを取得
+ * @param {string} html - 記事HTML
+ * @returns {string|null} 画像URLまたはnull
+ */
+function extractFirstImage(html) {
+    try {
+        // imgタグのsrcを検索（Wikipediaの画像パターン）
+        const imgPattern = /<img[^>]+src="([^"]+)"[^>]*>/gi;
+        let match;
+        
+        while ((match = imgPattern.exec(html)) !== null) {
+            const imgSrc = match[1];
+            
+            // アイコンやロゴを除外（幅が小さい画像を除外）
+            if (imgSrc.includes('//upload.wikimedia.org/')) {
+                // 相対URLの場合は絶対URLに変換
+                const fullUrl = imgSrc.startsWith('//') ? `https:${imgSrc}` : imgSrc;
+                
+                // サムネイル画像を除外（小さすぎる画像）
+                if (!fullUrl.includes('/20px-') && !fullUrl.includes('/30px-') && 
+                    !fullUrl.includes('/40px-') && !fullUrl.includes('Icon') &&
+                    !fullUrl.includes('icon') && !fullUrl.includes('Flag')) {
+                    return fullUrl;
+                }
+            }
+        }
+        
+        return null;
+    } catch (error) {
+        console.error('画像抽出エラー:', error.message);
+        return null;
+    }
+}
+
+/**
  * 日付文字列をYYYY-MM形式に変換
  * @param {string} dateString - 日付文字列（例：「1990年4月」「2013年3月15日」）
  * @returns {string|null} YYYY-MM形式の日付またはnull
@@ -530,16 +565,6 @@ function extractFromParagraphs(html, title) {
                     // どちらも見つからない場合は300文字まで
                     endPos = Math.min(relevantContent.length, startPos + 300);
                 }
-                // if (closingPPos !== -1 && (!nextDateMatch || closingPPos < nextDateMatch.index)) {
-                //     // </p>が見つかり、次の日付より前にある場合
-                //     endPos = closingPPos;
-                // } else if (nextDateMatch && nextDateMatch.index > startPos) {
-                //     // 次の日付が見つかった場合
-                //     endPos = nextDateMatch.index;
-                // } else {
-                //     // どちらも見つからない場合は300文字まで
-                //     endPos = Math.min(relevantContent.length, startPos + 300);
-                // }
                 
                 let afterLinkContent = relevantContent.substring(startPos, endPos);
                 
@@ -570,6 +595,11 @@ function extractFromParagraphs(html, title) {
                 
                 // 先頭の"）"や句読点を除去
                 description = description.replace(/^[）、。，．-\s]+/, '');
+                // 先頭の"に、"と"は、"と"を"と"の『"を除去
+                description = description.replace(/^[に、]+/, '');
+                description = description.replace(/^[は、]+/, '');
+                description = description.replace(/^[を、]+/, '');
+                description = description.replace(/^[の『]+/, '『');
                 
                 // 先頭が月日または月の場合、日付を更新
                 const monthDayMatch = description.match(/^(\d{1,2})月(\d{1,2})日/);
@@ -682,7 +712,7 @@ function extractFromParagraphs(html, title) {
 /**
  * 人物の年表データを取得（メイン関数）
  * @param {string} personName - 人物名
- * @returns {Promise<Object>} { success: boolean, events: Array, message: string }
+ * @returns {Promise<Object>} { success: boolean, events: Array, message: string, imageUrl: string|null }
  */
 async function fetchPersonTimeline(personName) {
     try {
@@ -694,6 +724,7 @@ async function fetchPersonTimeline(personName) {
             return {
                 success: false,
                 events: [],
+                imageUrl: null,
                 message: `「${personName}」の記事が見つかりませんでした`
             };
         }
@@ -703,13 +734,18 @@ async function fetchPersonTimeline(personName) {
         // 2. 記事本文を取得
         const html = await fetchArticleContent(searchResult.title);
         
-        // 3. 年表データを抽出
+        // 3. 最初の画像を抽出
+        const imageUrl = extractFirstImage(html);
+        console.log(`画像URL: ${imageUrl || 'なし'}`);
+        
+        // 4. 年表データを抽出
         const events = extractTimelineData(html, searchResult.title);
         
         if (events.length === 0) {
             return {
                 success: false,
                 events: [],
+                imageUrl: imageUrl,
                 message: `「${personName}」の年表データを抽出できませんでした`
             };
         }
@@ -724,6 +760,7 @@ async function fetchPersonTimeline(personName) {
         return {
             success: true,
             events: events,
+            imageUrl: imageUrl,
             message: `${events.length}件の出来事を取得しました`
         };
         
@@ -732,6 +769,7 @@ async function fetchPersonTimeline(personName) {
         return {
             success: false,
             events: [],
+            imageUrl: null,
             message: `エラーが発生しました: ${error.message}`
         };
     }

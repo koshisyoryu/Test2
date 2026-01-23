@@ -9,6 +9,9 @@ const { fetchPersonTimeline } = require('./wikipedia');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// 人物画像URLを保存する変数
+let personImageUrl = null;
+
 // データベース初期化
 initDatabase()
     .then(() => {
@@ -72,6 +75,11 @@ app.get('/api/events/:id/details', async (req, res, next) => {
     }
 });
 
+// GET /api/person-image - 人物の画像URLを取得
+app.get('/api/person-image', (req, res) => {
+    res.json({ imageUrl: personImageUrl });
+});
+
 // POST /api/generate-timeline - 人物の遍歴を生成
 app.post('/api/generate-timeline', async (req, res, next) => {
     try {
@@ -90,11 +98,13 @@ app.post('/api/generate-timeline', async (req, res, next) => {
         if (wikipediaResult.success && wikipediaResult.events.length > 0) {
             // Wikipediaから取得成功
             events = wikipediaResult.events;
+            personImageUrl = wikipediaResult.imageUrl; // 画像URLを保存
             console.log(`Wikipedia取得成功: ${events.length}件`);
         } else {
             // Wikipediaから取得失敗、サンプルデータを使用
             console.log(`Wikipediaから取得失敗、サンプルデータを使用`);
             events = generateDummyTimeline(personName);
+            personImageUrl = null; // サンプルデータの場合は画像なし
         }
         
         // データベースをクリアして新しいデータを保存
