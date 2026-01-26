@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>Wikipedia人物相関図（三親等）</title>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        #network { 
+            width: 100%; 
+            height: 700px; 
+            border: 2px solid #333; 
+            background-color: #fff;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .controls { 
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #fff;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        input[type="text"] {
+            padding: 8px 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 300px;
+        }
+        button {
+            padding: 8px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        #status {
+            margin-left: 15px;
+            font-weight: bold;
+            color: #666;
+        }
+        .legend {
+            margin-top: 15px;
+            padding: 10px;
+            background-color: #f9f9f9;
+            border-radius: 5px;
+        }
+        .legend-item {
+            display: inline-block;
+            margin-right: 20px;
+        }
+        .legend-color {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin-right: 5px;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+<body>
+    <h1>Wikipedia人物相関図（三親等まで）</h1>
+    <div class="controls">
+        <input type="text" id="personName" placeholder="人物名（例：徳川家康）">
+        <button id="createBtn" onclick="createGraph()">図を作成</button>
+        <span id="status"></span>
+    </div>
+    <div class="legend">
+        <div class="legend-item">
+            <span class="legend-color" style="background-color: #ff6b6b;"></span>
+            <span>中心人物</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color" style="background-color: #4dabf7;"></span>
+            <span>一親等（親・子）</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color" style="background-color: #51cf66;"></span>
+            <span>二親等（祖父母・孫・兄弟姉妹）</span>
+        </div>
+        <div class="legend-item">
+            <span class="legend-color" style="background-color: #ffd43b;"></span>
+            <span>三親等（曾祖父母・曾孫・叔父叔母・甥姪）</span>
+        </div>
+    </div>
+    <div id="network"></div>
+
+    <script>
+    // 既に処理した人物を記録（重複防止）
+    const processedPersons = new Set();
+    let nodeIdCounter = 0;
+    const nodes = [];
+    const edges = [];
+
+    // 親等ごとの色
+    const colors = {
+        0: '#ff6b6b',  // 中心人物
+        1: '#4dabf7',  // 一親等
+        2: '#51cf66',  // 二親等
+        3: '#ffd43b'   // 三親等
+    };
+
+    // 親等ごとのサイズ
+    const sizes = {
+        0: 35,
+        1: 25,
+        2: 20,
+        3: 15
+    };
+
+    /**
+     * Wikipediaから人物情報を取得（HTML版）
+     */
+    async function fetchPersonInfo(personName) {
+        try {
+            // Wikipedia REST API でHTMLを取得
+            const url = `https://ja.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(personName)}`;
+            
+            const response = await fetch(url);
+            
+            if (!response.ok) {
+                console.log(`${personName}: ページが見つかりません`);
+                return null;
+            }
+
+            const html = await response.text();
+            
+            // HTMLから人物情報テーブルを抽出
+            const relations = extractRelationsFromHTML(html);
+            
+            return relations;
+        } catch (error) {
+            console.error(`${personName}の情報取得エラー:`, error);
+            return null;
+        }
+    }
+
+    /**
+     * HTMLから人物関係を抽出
+     */
+    function extractRelationsFromHTML(html) {
+        const relations = {
+            parents: [],      // 父母
+            children: [],     // 子
+            siblings: [],     // 兄弟姉妹
+            spouse: [],       // 配偶者
+            grandparents: [], // 祖父母
+            grandchildren: [],// 孫
+            uncles: [],       // 叔父叔母
+            nephews: []       // 甥姪
+        };
+
+        // DOMParserを使ってHTMLをパース
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+
+        // 人物情報ボックス（infoboxクラスのテーブル）を探す
+        const infoboxes = doc.querySelectorAll('table.infobox, table[class*="infobox"]');
+        
+        if (infoboxes.length === 0) {
+            console.log('人物情報ボックスが見つかりません');
+            return relations;
+        }
+
+        const infobox = infoboxes[0];
+        const rows = infobox.querySelectorAll('tr');
+
+        // 各行から情報を抽出
+        rows.forEach(row => {
+            const th = row.querySelector('th');
+            const td = row.querySelector('td');
+
+            if (!th || !td) return;
+
+            const label = th.textContent.trim();
+            const links = td.querySelectorAll('a');
+
+            // ラベルに基づいて分類
+            if (label.includes('父') || label.includes('父親')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.parents.push(name);
+                    }
+                });
+            } else if (label.includes('母') || label.includes('母親')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.parents.push(name);
+                    }
+                });
+            } else if (label.includes('子') || label.includes('子女') || label.includes('子供')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.children.push(name);
+                    }
+                });
+            } else if (label.includes('兄弟') || label.includes('姉妹')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.siblings.push(name);
+                    }
+                });
+            } else if (label.includes('配偶者') || label.includes('妻') || label.includes('夫') || label.includes('正室') || label.includes('継室') || label.includes('側室')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.spouse.push(name);
+                    }
+                });
+            } else if (label.includes('祖父') || label.includes('祖母')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.grandparents.push(name);
+                    }
+                });
+            } else if (label.includes('孫')) {
+                links.forEach(link => {
+                    const name = link.textContent.trim();
+                    if (name && !name.startsWith('[') && name.length > 1) {
+                        relations.grandchildren.push(name);
+                    }
+                });
+            }
+        });
+
+        console.log(`抽出結果:`, relations);
+        return relations;
+    }
+
+    /**
+     * 人物ノードを追加
+     */
+    function addPersonNode(personName, degree, label = null) {
+        if (processedPersons.has(personName)) {
+            // 既に追加済みの場合はそのIDを返す
+            const existingNode = nodes.find(n => n.label === personName);
+            return existingNode ? existingNode.id : null;
+        }
+
+        const nodeId = nodeIdCounter++;
+        processedPersons.add(personName);
+
+        nodes.push({
+            id: nodeId,
+            label: label || personName,
+            title: personName, // ツールチップ
+            color: colors[degree] || '#adb5bd',
+            size: sizes[degree] || 15,
+            font: { 
+                size: degree === 0 ? 20 : 14,
+                color: degree === 0 ? '#fff' : '#333'
+            },
+            borderWidth: 2,
+            borderColor: degree === 0 ? '#c92a2a' : '#495057'
+        });
+
+        return nodeId;
+    }
+
+    /**
+     * エッジを追加
+     */
+    function addEdge(fromId, toId, label = '') {
+        edges.push({
+            from: fromId,
+            to: toId,
+            label: label,
+            color: { color: '#adb5bd' },
+            width: 2,
+            font: { size: 10, align: 'middle' }
+        });
+    }
+
+    /**
+     * 相関図を作成
+     */
+    async function createGraph() {
+        const name = document.getElementById('personName').value.trim();
+        const status = document.getElementById('status');
+        const btn = document.getElementById('createBtn');
+        
+        if (!name) {
+            alert('人物名を入力してください');
+            return;
+        }
+
+        // 初期化
+        processedPersons.clear();
+        nodeIdCounter = 0;
+        nodes.length = 0;
+        edges.length = 0;
+
+        status.textContent = "検索中...";
+        btn.disabled = true;
+
+        try {
+            // 中心人物（0親等）
+            const centerNodeId = addPersonNode(name, 0);
+            status.textContent = `「${name}」の情報を取得中...`;
+            
+            const centerRelations = await fetchPersonInfo(name);
+            
+            if (!centerRelations) {
+                status.textContent = `「${name}」の記事が見つかりませんでした`;
+                btn.disabled = false;
+                return;
+            }
+
+            // 一親等: 父母・子・配偶者
+            for (const parent of centerRelations.parents) {
+                const parentId = addPersonNode(parent, 1);
+                if (parentId !== null) {
+                    addEdge(centerNodeId, parentId, '親');
+                    
+                    // 二親等: 祖父母（親の親）
+                    const parentRelations = await fetchPersonInfo(parent);
+                    if (parentRelations) {
+                        for (const grandparent of parentRelations.parents) {
+                            const gpId = addPersonNode(grandparent, 2);
+                            if (gpId !== null) {
+                                addEdge(parentId, gpId, '親');
+                            }
+                        }
+                        // 二親等: 兄弟姉妹（親の子）
+                        for (const sibling of parentRelations.children) {
+                            if (sibling !== name) {
+                                const sibId = addPersonNode(sibling, 2);
+                                if (sibId !== null) {
+                                    addEdge(parentId, sibId, '子');
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (const child of centerRelations.children) {
+                const childId = addPersonNode(child, 1);
+                if (childId !== null) {
+                    addEdge(centerNodeId, childId, '子');
+                    
+                    // 二親等: 孫（子の子）
+                    const childRelations = await fetchPersonInfo(child);
+                    if (childRelations) {
+                        for (const grandchild of childRelations.children) {
+                            const gcId = addPersonNode(grandchild, 2);
+                            if (gcId !== null) {
+                                addEdge(childId, gcId, '子');
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (const spouse of centerRelations.spouse) {
+                const spouseId = addPersonNode(spouse, 1);
+                if (spouseId !== null) {
+                    addEdge(centerNodeId, spouseId, '配偶者');
+                }
+            }
+
+            // 二親等: 兄弟姉妹
+            for (const sibling of centerRelations.siblings) {
+                const sibId = addPersonNode(sibling, 2);
+                if (sibId !== null) {
+                    addEdge(centerNodeId, sibId, '兄弟姉妹');
+                    
+                    // 三親等: 甥姪（兄弟姉妹の子）
+                    const sibRelations = await fetchPersonInfo(sibling);
+                    if (sibRelations) {
+                        for (const nephew of sibRelations.children) {
+                            const nephewId = addPersonNode(nephew, 3);
+                            if (nephewId !== null) {
+                                addEdge(sibId, nephewId, '子');
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 図の描画
+            if (nodes.length === 1) {
+                status.textContent = `「${name}」の親族情報が見つかりませんでした`;
+            } else {
+                const container = document.getElementById('network');
+                const graphData = {
+                    nodes: new vis.DataSet(nodes),
+                    edges: new vis.DataSet(edges)
+                };
+                const options = {
+                    nodes: { 
+                        shape: 'dot'
+                    },
+                    edges: {
+                        smooth: {
+                            type: 'continuous'
+                        }
+                    },
+                    physics: { 
+                        stabilization: {
+                            iterations: 300
+                        },
+                        barnesHut: { 
+                            gravitationalConstant: -5000,
+                            springLength: 200,
+                            springConstant: 0.02
+                        }
+                    },
+                    interaction: {
+                        hover: true,
+                        tooltipDelay: 100
+                    },
+                    layout: {
+                        hierarchical: {
+                            enabled: false
+                        }
+                    }
+                };
+                
+                new vis.Network(container, graphData, options);
+                
+                status.textContent = `「${name}」の相関図を表示中（${nodes.length}人）`;
+            }
+
+            btn.disabled = false;
+
+        } catch (error) {
+            console.error("エラーが発生しました:", error);
+            status.textContent = "エラーが発生しました";
+            btn.disabled = false;
+        }
+    }
+    </script>
+</body>
+</html>
