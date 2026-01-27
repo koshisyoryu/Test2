@@ -17,8 +17,8 @@ header {
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(10px);
     color: #2c3e50;
-    padding: 2.5rem 0;
-    text-align: center;
+    padding: 1rem 1rem;
+    text-align: left;
     box-shadow: 0 4px 20px rgba(0,0,0,0.1);
     position: sticky;
     top: 0;
@@ -39,8 +39,8 @@ header h1 {
     display: flex;
     gap: 1rem;
     max-width: 600px;
-    margin: 0 auto;
-    align-items: center;
+    margin: 10px 30px;
+    align-items: left;
 }
 
 #person-name {
@@ -59,7 +59,7 @@ header h1 {
 }
 
 #search-btn {
-    padding: 0.8rem 2rem;
+    padding: 0.8rem 1rem;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     color: white;
     border: none;
@@ -77,6 +77,28 @@ header h1 {
 }
 
 #search-btn:active {
+    transform: translateY(0);
+}
+
+#soukanzu-btn {
+    padding: 0.8rem 1rem;
+    background: linear-gradient(135deg, #66ea6f 0%, #4ba25c 100%);
+    color: white;
+    border: none;
+    border-radius: 25px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+}
+
+#soukanzu-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+}
+
+#soukanzu-btn:active {
     transform: translateY(0);
 }
 
@@ -103,7 +125,7 @@ header h1 {
 
 main {
     max-width: 1200px;
-    margin: 4rem auto;
+    margin: 1rem auto;
     padding: 0 2rem;
 }
 
@@ -328,10 +350,11 @@ main {
 
 /* データソース表示 */
 .legend {
+    width: 65%;
     display: flex;
-    justify-content: center;
+    justify-content: left;
     gap: 1rem;
-    margin-bottom: 2rem;
+    margin-bottom: 1rem;
     padding: 1rem;
     background: rgba(255, 255, 255, 0.9);
     border-radius: 15px;

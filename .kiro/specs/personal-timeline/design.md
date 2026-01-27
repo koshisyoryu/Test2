@@ -260,6 +260,7 @@ const datePattern = /(\d{4})年(\d{1,2})月/g;
             <div id="wikipedia-input-container" class="hidden">
                 <input type="text" id="person-name-input" placeholder="人物名を入力してください">
                 <button id="search-btn" class="btn-secondary">検索</button>
+                <button id="soukanzu-btn" class="btn-soukanzu">関連図</button>
                 <button id="cancel-btn" class="btn-cancel">キャンセル</button>
             </div>
             <div id="loading-indicator" class="hidden">

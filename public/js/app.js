@@ -347,15 +347,19 @@ async function init() {
     try {
         setupModalListeners();
         
+        // URLパラメータから検索クエリを取得
+        const urlParams = new URLSearchParams(window.location.search);
+        const searchQuery = urlParams.get('search');
+        
         // 検索ボタンのイベントリスナー
         const searchBtn = document.getElementById('search-btn');
+        const souzanzuBtn = document.getElementById('soukanzu-btn');
         const personNameInput = document.getElementById('person-name');
         const loading = document.getElementById('loading');
         const container = document.getElementById('timeline-container');
         
-        searchBtn.addEventListener('click', async () => {
-            const personName = personNameInput.value.trim();
-            
+        // 検索を実行する関数
+        const performSearch = async (personName) => {
             if (!personName) {
                 alert('人物名を入力してください');
                 return;
@@ -387,6 +391,24 @@ async function init() {
                 loading.style.display = 'none';
                 searchBtn.disabled = false;
             }
+        };
+        
+        searchBtn.addEventListener('click', async () => {
+            const personName = personNameInput.value.trim();
+            await performSearch(personName);
+        });
+        
+        // ３親等までの関連図ボタンのイベントリスナー
+        souzanzuBtn.addEventListener('click', () => {
+            const personName = personNameInput.value.trim();
+            
+            if (!personName) {
+                alert('人物名を入力してください');
+                return;
+            }
+            
+            // soukanzu.htmlに人物名をパラメータとして渡す
+            window.location.href = `/soukanzu.html?person=${encodeURIComponent(personName)}`;
         });
         
         // Enterキーで検索
@@ -396,12 +418,18 @@ async function init() {
             }
         });
         
-        // 初期表示：データベースから取得
-        const events = await fetchEvents();
-        if (events.length > 0) {
-            renderTimeline(events);
+        // URLパラメータに検索クエリがある場合は自動検索
+        if (searchQuery) {
+            personNameInput.value = searchQuery;
+            await performSearch(searchQuery);
         } else {
-            container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">人物名を入力して遍歴を取得してください。</p>';
+            // 初期表示：データベースから取得
+            const events = await fetchEvents();
+            if (events.length > 0) {
+                renderTimeline(events);
+            } else {
+                container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">人物名を入力して遍歴を取得してください。</p>';
+            }
         }
     } catch (error) {
         const container = document.getElementById('timeline-container');
