@@ -584,7 +584,8 @@ function extractFromParagraphs(html, title) {
         }
         
         // タイトルは説明の最初の15文字
-        let eventTitle = description.substring(0, 15);
+           // HTMLタグを除去
+        let eventTitle = cleanDescription(description.substring(0, 15));
         if (description.length > 15) {
             eventTitle += '...';
         }

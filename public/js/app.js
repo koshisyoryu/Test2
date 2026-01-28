@@ -462,12 +462,13 @@ async function init() {
             personNameInput.value = searchQuery;
             await performSearch(searchQuery);
         } else {
-            // 初期表示：データベースから取得
-            const events = await fetchEvents();
-            if (events.length > 0) {
-                renderTimeline(events);
-            } else {
-                container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">人物名を入力して遍歴を取得してください。</p>';
+            // 初期表示：タイムラインを空にする
+            container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">人物名を入力して遍歴を取得してください。</p>';
+            
+            // 画像コンテナを非表示
+            const imageContainer = document.getElementById('person-image-container');
+            if (imageContainer) {
+                imageContainer.style.display = 'none';
             }
         }
     } catch (error) {
