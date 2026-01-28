@@ -110,21 +110,32 @@ function createEventElement(event, index) {
     const contentDiv = document.createElement('div');
     contentDiv.className = 'event-content';
 
-    // 日付
-    const dateDiv = document.createElement('div');
-    dateDiv.className = 'event-date';
-    dateDiv.textContent = formatDate(event.date);
+    // 日付（空でない場合のみ表示）
+    if (event.date) {
+        const dateDiv = document.createElement('div');
+        dateDiv.className = 'event-date';
+        dateDiv.textContent = formatDate(event.date);
+        contentDiv.appendChild(dateDiv);
+    }
 
-    // タイトル（クリック可能）
+    // タイトル（クリック可能、ただしエラーメッセージの場合はクリック不可）
     const titleDiv = document.createElement('div');
-    titleDiv.className = 'event-title clickable';
+    titleDiv.className = 'event-title';
     titleDiv.textContent = event.title;
-    titleDiv.style.cursor = 'pointer';
-    titleDiv.addEventListener('click', () => {
-        showEventDetail(event);
-    });
+    
+    // エラーメッセージでない場合のみクリック可能
+    if (event.title !== '取得出来ません') {
+        titleDiv.classList.add('clickable');
+        titleDiv.style.cursor = 'pointer';
+        titleDiv.addEventListener('click', () => {
+            showEventDetail(event);
+        });
+    } else {
+        // エラーメッセージの場合は赤色で表示
+        titleDiv.style.color = '#ff6b6b';
+        titleDiv.style.fontWeight = 'bold';
+    }
 
-    contentDiv.appendChild(dateDiv);
     contentDiv.appendChild(titleDiv);
 
     // データソース表示
@@ -380,13 +391,41 @@ async function init() {
                 
                 console.log('Wikipedia URL from response:', wikipediaUrl);
                 
-                // タイムラインをレンダリング
-                await renderTimeline(events);
-                
-                // 画像とWikipediaリンクを表示
-                await displayPersonImage(wikipediaUrl);
+                // Wikipediaから取得できなかった場合
+                if (!events || events.length === 0) {
+                    // エラーメッセージを1件目として表示
+                    const errorEvent = {
+                        date: '',
+                        title: '取得出来ません',
+                        description: `「${personName}」の情報をWikipediaから取得できませんでした。`,
+                        source: null
+                    };
+                    await renderTimeline([errorEvent]);
+                    
+                    // 画像コンテナを非表示
+                    const imageContainer = document.getElementById('person-image-container');
+                    imageContainer.style.display = 'none';
+                } else {
+                    // タイムラインをレンダリング
+                    await renderTimeline(events);
+                    
+                    // 画像とWikipediaリンクを表示
+                    await displayPersonImage(wikipediaUrl);
+                }
             } catch (error) {
-                container.innerHTML = '<p style="text-align: center; color: white; font-size: 1.2rem;">遍歴の取得に失敗しました。もう一度お試しください。</p>';
+                console.error('Error in performSearch:', error);
+                // エラーメッセージを1件目として表示
+                const errorEvent = {
+                    date: '',
+                    title: '取得出来ません',
+                    description: '遍歴の取得に失敗しました。もう一度お試しください。',
+                    source: null
+                };
+                await renderTimeline([errorEvent]);
+                
+                // 画像コンテナを非表示
+                const imageContainer = document.getElementById('person-image-container');
+                imageContainer.style.display = 'none';
             } finally {
                 loading.style.display = 'none';
                 searchBtn.disabled = false;

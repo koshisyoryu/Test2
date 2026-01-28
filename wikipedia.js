@@ -51,14 +51,20 @@ async function searchPerson(personName) {
             const data = await directResponse.json();
             
             // エラーページかどうかをチェック
-            if (data.title && (
-                data.title.includes('このウィキでページ') ||
-                data.title.includes('は見つかりませんでした') ||
-                data.title.includes('存在しません') ||
-                data.type === 'https://mediawiki.org/wiki/HyperSwitch/errors/not_found'
-            )) {
-                console.log(`直接アクセス: エラーページを検出 - ${data.title}`);
+            // 1. typeフィールドでチェック
+            if (data.type === 'https://mediawiki.org/wiki/HyperSwitch/errors/not_found') {
+                console.log(`直接アクセス: not_foundエラーを検出`);
                 return null;
+            }
+            
+            // 2. HTMLコンテンツをチェック（存在する場合）
+            if (data.extract_html) {
+                const html = data.extract_html;
+                // mw-search-createlinkクラスが含まれている場合はエラーページ
+                if (html.includes('mw-search-createlink') || html.includes('このウィキでページ')) {
+                    console.log(`直接アクセス: エラーページを検出（mw-search-createlink）`);
+                    return null;
+                }
             }
             
             console.log(`直接アクセス成功: ${personName} → ${data.title}`);
@@ -81,6 +87,7 @@ async function searchPerson(personName) {
         const data = await response.json();
         
         if (!data.query || !data.query.search || data.query.search.length === 0) {
+            console.log('検索結果が見つかりませんでした');
             return null;
         }
         
@@ -92,28 +99,40 @@ async function searchPerson(personName) {
             console.log(`  ${i + 1}. ${r.title}`);
         });
         
+        // エラーページを除外
+        const validResults = results.filter(r => 
+            !r.title.includes('このウィキでページ') &&
+            !r.title.includes('は見つかりませんでした') &&
+            !r.title.includes('存在しません')
+        );
+        
+        if (validResults.length === 0) {
+            console.log('有効な検索結果が見つかりませんでした');
+            return null;
+        }
+        
         // 優先順位付けマッチング
         // 1. 完全一致
-        let bestMatch = results.find(r => r.title === personName);
+        let bestMatch = validResults.find(r => r.title === personName);
         let matchType = '完全一致';
         
-        // 2. 前方一致
-        if (!bestMatch) {
-            bestMatch = results.find(r => r.title.startsWith(personName));
-            matchType = '前方一致';
-        }
+        // // 2. 前方一致
+        // if (!bestMatch) {
+        //     bestMatch = validResults.find(r => r.title.startsWith(personName));
+        //     matchType = '前方一致';
+        // }
         
-        // 3. 部分一致
-        if (!bestMatch) {
-            bestMatch = results.find(r => r.title.includes(personName));
-            matchType = '部分一致';
-        }
+        // // 3. 部分一致
+        // if (!bestMatch) {
+        //     bestMatch = validResults.find(r => r.title.includes(personName));
+        //     matchType = '部分一致';
+        // }
         
-        // 4. デフォルト：最初の結果
-        if (!bestMatch) {
-            bestMatch = results[0];
-            matchType = 'デフォルト';
-        }
+        // // 4. デフォルト：最初の結果
+        // if (!bestMatch) {
+        //     bestMatch = validResults[0];
+        //     matchType = 'デフォルト';
+        // }
         
         console.log(`選択: ${bestMatch.title} (${matchType})`);
         
