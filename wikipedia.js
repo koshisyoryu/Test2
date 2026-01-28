@@ -49,6 +49,18 @@ async function searchPerson(personName) {
         
         if (directResponse.ok) {
             const data = await directResponse.json();
+            
+            // エラーページかどうかをチェック
+            if (data.title && (
+                data.title.includes('このウィキでページ') ||
+                data.title.includes('は見つかりませんでした') ||
+                data.title.includes('存在しません') ||
+                data.type === 'https://mediawiki.org/wiki/HyperSwitch/errors/not_found'
+            )) {
+                console.log(`直接アクセス: エラーページを検出 - ${data.title}`);
+                return null;
+            }
+            
             console.log(`直接アクセス成功: ${personName} → ${data.title}`);
             return {
                 pageId: data.pageid,
