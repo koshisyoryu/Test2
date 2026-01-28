@@ -32,7 +32,7 @@ function getAllEvents() {
             return;
         }
 
-        const query = 'SELECT * FROM events ORDER BY date ASC';
+        const query = 'SELECT * FROM events ORDER BY CAST(replace(SUBSTRING(date, 1, 4),"-","") as INTEGER) ASC';
         
         db.all(query, [], (err, rows) => {
             if (err) {

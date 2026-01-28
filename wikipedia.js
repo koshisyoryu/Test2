@@ -350,7 +350,9 @@ function extractTimelineData(html, title) {
                     cellContent = cellContent.replace(/(\d{4})年[（(][^）)]+[）)][-\s]+(\d{1,2})月/g, '$1年$2月');
                     // パターン3: （平成2年）1990年4月 → 1990年4月（和暦が前）
                     cellContent = cellContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*(\d{4})年(\d{1,2})月/g, '$1年$2月');
-                    // パターン4: （平成2年）のみを削除
+                    // パターン4: 平成2年（1990年）4月 → 1990年4月（和暦が前、西暦がカッコ内）
+                    cellContent = cellContent.replace(/[明治大正昭和平成令和]\d+年[（(](\d{4})年[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
+                    // パターン5: （平成2年）のみを削除
                     cellContent = cellContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*/g, '');
                     
                     // cleanDescriptionでタグを除去
@@ -528,8 +530,10 @@ function extractFromParagraphs(html, title) {
     // <tbody>タグから</tbody>タグまでの内容を除外
     relevantContent = relevantContent.replace(/<tbody[^>]*>.*?<\/tbody>/gis, '');
     
-    // pタグ内のテキストを抽出
+    // pタグとliタグ内のテキストを抽出
     const paragraphs = [];
+    
+    // pタグから抽出
     const pPattern = /<p[^>]*>(.*?)<\/p>/gs;
     let pMatch;
     
@@ -538,15 +542,38 @@ function extractFromParagraphs(html, title) {
         paragraphs.push(pContent);
     }
     
+    // liタグからも抽出（年表情報がリストに含まれている場合）
+    const liPattern = /<li[^>]*>(.*?)<\/li>/gs;
+    let liMatch;
+    
+    while ((liMatch = liPattern.exec(relevantContent)) !== null) {
+        const liContent = liMatch[1];
+        // 年を含むリスト項目のみ追加
+        if (/\d{3,4}年/.test(liContent)) {
+            paragraphs.push(liContent);
+        }
+    }
+    
     // 和暦を除去してから処理（複数のパターンに対応）
+    // 古い元号も含める（貞観、延喜、天平など）- 個別にマッチ
+    const eras = '明治|大正|昭和|平成|令和|貞観|延喜|天平|承和|仁寿|斉衡|天安|貞元|元慶|仁和|寛平|昌泰|延長|承平|天慶|天暦|天徳|応和|康保|安和|天禄|天延|天元|永観|寛和|永延|永祚|正暦|長徳|長保|寛弘|長和|寛仁|治安|万寿|長元|長暦|長久|寛徳|永承|天喜|康平|治暦|延久|承保|承暦|嘉保|永長|承徳|康和|長治|嘉承|天仁|天永|永久|元永|保安|天治|大治|天承|長承|保延|永治|康治|天養|久安|仁平|久寿|保元|平治|永暦|応保|長寛|永万|仁安|嘉応|承安|安元|治承|養和|寿永|元暦|文治|建久|正治|建仁|元久|建永|承元|建暦|建保|承久|貞応|元仁|嘉禄|安貞|寛喜|貞永|天福|文暦|嘉禎|暦仁|延応|仁治|寛元|宝治|建長|康元|正嘉|正元|文応|弘長|文永|建治|弘安|正応|永仁|正安|乾元|嘉元|徳治|延慶|応長|正和|文保|元応|元亨|正中|嘉暦|元徳|元弘|建武|延元|興国|正平|建徳|文中|天授|康暦|永徳|至徳|嘉慶|康応|明徳|応永|正長|永享|嘉吉|文安|宝徳|享徳|康正|長禄|寛正|文正|応仁|文明|長享|延徳|明応|文亀|永正|大永|享禄|天文|弘治|永禄|元亀|天正|文禄|慶長|元和|寛永|正保|慶安|承応|明暦|万治|寛文|延宝|天和|貞享|元禄|宝永|正徳|享保|元文|寛保|延享|寛延|宝暦|明和|安永|天明|寛政|享和|文化|文政|天保|弘化|嘉永|安政|万延|文久|慶応';
+    
     // パターン1: 1990年（平成2年）4月 → 1990年4月
     relevantContent = relevantContent.replace(/(\d{4})年[（(][^）)]+[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
     // パターン2: 1990年（平成2年）-4月 → 1990年4月
     relevantContent = relevantContent.replace(/(\d{4})年[（(][^）)]+[）)][-\s]+(\d{1,2})月/g, '$1年$2月');
     // パターン3: （平成2年）1990年4月 → 1990年4月（和暦が前）
-    relevantContent = relevantContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*(\d{4})年(\d{1,2})月/g, '$1年$2月');
-    // パターン4: （平成2年）のみを削除
-    relevantContent = relevantContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*/g, '');
+    const pattern3 = new RegExp(`[（(][^）)]*(?:${eras})[^）)]*[）)][-\\s]*(\\d{4})年(\\d{1,2})月`, 'g');
+    relevantContent = relevantContent.replace(pattern3, '$1年$2月');
+    // パターン4: 平成2年（1990年）4月 → 1990年4月（和暦が前、西暦がカッコ内）
+    const pattern4 = new RegExp(`(?:${eras})\\d+年[（(](\\d{4})年[）)][-\\s]*(\\d{1,2})月`, 'g');
+    relevantContent = relevantContent.replace(pattern4, '$1年$2月');
+    // パターン5: 貞観9年（<a>867年</a>） → 867年（aタグを含むパターン）
+    const pattern5 = new RegExp(`(?:${eras})\\d+年[（(]<a[^>]*>(\\d+)年</a>[）)]`, 'g');
+    relevantContent = relevantContent.replace(pattern5, '$1年');
+    // パターン6: （平成2年）のみを削除
+    const pattern6 = new RegExp(`[（(][^）)]*(?:${eras})[^）)]*[）)][-\\s]*`, 'g');
+    relevantContent = relevantContent.replace(pattern6, '');
     
     // 方法1: title属性から年月日を抽出
     const titleDatePattern = /title="(\d{4})年(\d{1,2})月(\d{1,2})日"/g;
@@ -570,6 +597,7 @@ function extractFromParagraphs(html, title) {
         // 和暦を除去（複数のパターンに対応）
         context = context.replace(/(\d{4})年[（(][^）)]+[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
         context = context.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*(\d{4})年(\d{1,2})月/g, '$1年$2月');
+        context = context.replace(/[明治大正昭和平成令和]\d+年[（(](\d{4})年[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
         context = context.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*/g, '');
         
         // HTMLタグを除去
@@ -614,6 +642,7 @@ function extractFromParagraphs(html, title) {
         // 和暦を除去（複数のパターンに対応）
         context = context.replace(/(\d{4})年[（(][^）)]+[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
         context = context.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*(\d{4})年(\d{1,2})月/g, '$1年$2月');
+        context = context.replace(/[明治大正昭和平成令和]\d+年[（(](\d{4})年[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
         context = context.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*/g, '');
         
         // HTMLタグを除去
@@ -681,6 +710,7 @@ function extractFromParagraphs(html, title) {
                 // 和暦を除去（複数のパターンに対応）
                 afterLinkContent = afterLinkContent.replace(/(\d{4})年[（(][^）)]+[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
                 afterLinkContent = afterLinkContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*(\d{4})年(\d{1,2})月/g, '$1年$2月');
+                afterLinkContent = afterLinkContent.replace(/[明治大正昭和平成令和]\d+年[（(](\d{4})年[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
                 afterLinkContent = afterLinkContent.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*/g, '');
                 
                 // HTMLタグを除去
@@ -760,10 +790,16 @@ function extractFromParagraphs(html, title) {
     
     // 方法2: 段落内の年月パターンで検索（既存の方法）
     for (const paragraph of paragraphs) {
-        // 和暦を除去（複数のパターンに対応）
+        // 和暦を除去（複数のパターンに対応）- 古い元号も含める
         let cleanedParagraph = paragraph.replace(/(\d{4})年[（(][^）)]+[）)][-\s]*(\d{1,2})月/g, '$1年$2月');
-        cleanedParagraph = cleanedParagraph.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*(\d{4})年(\d{1,2})月/g, '$1年$2月');
-        cleanedParagraph = cleanedParagraph.replace(/[（(][^）)]*[明治大正昭和平成令和][^）)]*[）)][-\s]*/g, '');
+        const pattern3 = new RegExp(`[（(][^）)]*(?:${eras})[^）)]*[）)][-\\s]*(\\d{4})年(\\d{1,2})月`, 'g');
+        cleanedParagraph = cleanedParagraph.replace(pattern3, '$1年$2月');
+        const pattern4 = new RegExp(`(?:${eras})\\d+年[（(](\\d{4})年[）)][-\\s]*(\\d{1,2})月`, 'g');
+        cleanedParagraph = cleanedParagraph.replace(pattern4, '$1年$2月');
+        const pattern5p = new RegExp(`(?:${eras})\\d+年[（(]<a[^>]*>(\\d+)年</a>[）)]`, 'g');
+        cleanedParagraph = cleanedParagraph.replace(pattern5p, '$1年');
+        const pattern6 = new RegExp(`[（(][^）)]*(?:${eras})[^）)]*[）)][-\\s]*`, 'g');
+        cleanedParagraph = cleanedParagraph.replace(pattern6, '');
         
         let match;
         const localDatePattern = /(\d{4})年(\d{1,2})月/g;
@@ -789,6 +825,64 @@ function extractFromParagraphs(html, title) {
             
             if (!relevantSentence) {
                 relevantSentence = cleanParagraph.substring(0, 100);
+            }
+            
+            // タイトルを推測（最初の15文字）
+            let eventTitle = relevantSentence.substring(0, 15);
+            if (eventTitle.length < relevantSentence.length) {
+                eventTitle += '...';
+            }
+            
+            // 説明は文全体
+            let eventDescription = relevantSentence;
+            if (eventDescription.length > 200) {
+                eventDescription = eventDescription.substring(0, 200) + '...';
+            }
+            
+            events.push({
+                date: dateStr,
+                title: eventTitle,
+                description: eventDescription,
+                category: '経歴',
+                source: 'wikipedia',
+                wikipedia_url: `https://ja.wikipedia.org/wiki/${encodeURIComponent(title)}`
+            });
+            
+            // 最大50件まで
+            if (events.length >= 50) {
+                break;
+            }
+        }
+        
+        // 年のみのパターンも検索（月がない場合）
+        const yearOnlyPattern = /(\d{3,4})年/g;
+        let yearMatch;
+        
+        while ((yearMatch = yearOnlyPattern.exec(cleanedParagraph)) !== null) {
+            const year = yearMatch[1];
+            
+            // 2桁以下の年は除外（例：10年、99年）
+            // 3桁の年（例：867年）は含める
+            if (year.length < 3) continue;
+            
+            const dateStr = `${year}-xx`;
+            
+            // 段落全体をクリーニング
+            const cleanParagraph = cleanDescription(cleanedParagraph);
+            
+            // 日付を含む文を抽出
+            const sentences = cleanParagraph.split(/[。．\n]/);
+            let relevantSentence = '';
+            
+            for (const sentence of sentences) {
+                if (sentence.includes(`${year}年`)) {
+                    relevantSentence = sentence.trim();
+                    break;
+                }
+            }
+            
+            if (!relevantSentence || relevantSentence.length < 10) {
+                continue;
             }
             
             // タイトルを推測（最初の15文字）
