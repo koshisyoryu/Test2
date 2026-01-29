@@ -298,13 +298,13 @@
                             // 役職・身分を含む場合は除外
                             const isPosition = hasPositionKeyword(name);
                             
-                            // 2文字以上で、数字を含まず、役職でなく、除外単語でなく、中心人物でなく、まだ追加されていない場合
-                            if (name.length >= 2 && !hasNumber && !isPosition &&
+                            // 1文字以上で、数字を含まず、役職でなく、除外単語でなく、中心人物でなく、まだ追加されていない場合
+                            if (name.length >= 1 && !hasNumber && !isPosition &&
                                 !excludeWords.includes(name) && !isCenterPerson && !seenNames.has(name)) {
                                 names.push(name);
                                 seenNames.add(name);
                                 console.log('    → 追加:', name);
-                            } else if (name.length >= 2) {
+                            } else if (name.length >= 1) {
                                 console.log('    → 除外:', name, '理由:', 
                                           isCenterPerson ? '中心人物' :
                                           hasNumber ? '数字を含む' :
@@ -514,7 +514,8 @@
             size: sizes[typeof degree === 'string' ? parseInt(degree.split('-')[0]) : degree] || 15,
             font: { 
                 size: degree === 0 ? 20 : 14,
-                color: degree === 0 ? '#fff' : '#333'
+                color: degree === ' #333'
+                // color: degree === 0 ? '#fff' : '#333'
             },
             borderWidth: 2,
             borderColor: degree === 0 ? '#c92a2a' : '#495057'
