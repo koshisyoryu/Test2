@@ -65,14 +65,26 @@ async function renderTimeline(events) {
     const seen = new Set();
     
     for (const event of events) {
-        // 日付とタイトルで重複チェック
-        const key = `${event.date}:${event.title}`;
+        // タイトルで重複チェックし、存在する場合には月が入っている方を指定
+        const key = `${event.title}`;
+        const handan =  `${event.date}`;
         
         if (!seen.has(key)) {
             seen.add(key);
             uniqueEvents.push(event);
+        } else if (handan.includes("xx")) {
+            continue;
         }
     }
+    // for (const event of events) {
+    //     // 日付とタイトルで重複チェック
+    //     const key = `${event.date}:${event.title}`;
+        
+    //     if (!seen.has(key)) {
+    //         seen.add(key);
+    //         uniqueEvents.push(event);
+    //     }
+    // }
 
     // データソースが混在している場合のみ凡例を表示
     const hasSources = uniqueEvents.some(e => e.source);

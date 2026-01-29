@@ -8,7 +8,6 @@ yarn-debug.log*
 yarn-error.log*
 
 # データベース
-*.db
 *.sqlite
 *.sqlite3
 
@@ -26,6 +25,3 @@ Thumbs.db
 # ログファイル
 logs/
 *.log
-
-# jpgファイル
-*.jpg

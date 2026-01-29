@@ -15,7 +15,7 @@
         0: '#ff6b6b',  // 中心人物（赤）
         '1-parent': '#9775fa',  // 一親等-親（紫）
         '1-child': '#f97deb',   // 一親等-子（緑）
-        '1-spouse': '#4dabf7',  // 一親等-配偶者（青）
+        '1-spouse': '#876369',  // 一親等-配偶者（黒に違い赤）
         2: '#51cf66',  // 二親等（緑）
         3: '#ffd43b'   // 三親等（黄）
     };
@@ -117,7 +117,8 @@
                     '長男', '次男', '三男', '四男', '五男',
                     '異父妹', '異父姉', '異父弟', '異父兄',
                     '先妻', '継妻', '後妻', 
-                    '父', '母', '祖父', '祖母', '曾祖父', '曾祖母', 
+                    '父', '母', '父親', '母親', 
+                    '祖父', '祖母', '曾祖父', '曾祖母', 
                     '岳父', '岳母', '義父', '義母', '養父', '養母',
                     '兄', '弟', '姉', '妹', '夫', '妻', '子', '孫', '曾孫',
                     '大叔父', '義祖父', '従弟', '伯父', '娘婿', '叔父', '義叔父',
@@ -129,7 +130,7 @@
                     '大臣', '総理', '議員', '知事', '市長', '町長', '村長',
                     '大使', '公使', '領事', '参事官', '書記官', '長官', 
                     '将軍', '大将', '中将', '少将', '大佐', '中佐', '少佐',
-                    '天皇', '皇后', '皇太子', '親王', '内親王',
+                    // '天皇', '皇后', '皇太子', '親王', '内親王',
                     '藩主', '藩士', '家老', '奉行', '代官',
                     '社長', '会長', '理事', '取締役', '監査役',
                     '教授', '准教授', '講師', '助教',
@@ -377,10 +378,10 @@
                             } else if (text.includes('祖母・') || text.includes('祖母:') || text.includes('祖母：')) {
                                 relationshipType = 'grandparents';
                                 console.log('→ 祖母を検出');
-                            } else if (text.includes('父・') || text.includes('父:') || text.includes('父：')) {
+                            } else if (text.includes('父・') || text.includes('父:') || text.includes('父：') || text.includes('父親')) {
                                 relationshipType = 'parents';
                                 console.log('→ 父を検出');
-                            } else if (text.includes('母・') || text.includes('母:') || text.includes('母：')) {
+                            } else if (text.includes('母・') || text.includes('母:') || text.includes('母：') || text.includes('母親')) {
                                 relationshipType = 'parents';
                                 console.log('→ 母を検出');
                             } else if (text.includes('養孫・') || text.includes('養孫:') || text.includes('養孫：')) {
@@ -460,8 +461,16 @@
                 targetArray = null;
             } else if (label.includes('父') || label.includes('父親') || 
                        label.includes('継父') || label.includes('先父') || label.includes('後父')) {
+                console.log('=== 父ラベルを処理中 ===');
+                console.log('Label:', label);
+                console.log('TD HTML:', td.innerHTML);
+                console.log('TD Text:', td.textContent);
                 targetArray = relations.parents;
             } else if (label.includes('母') || label.includes('母親')) {
+                console.log('=== 母ラベルを処理中 ===');
+                console.log('Label:', label);
+                console.log('TD HTML:', td.innerHTML);
+                console.log('TD Text:', td.textContent);
                 targetArray = relations.parents;
             } else if (label.includes('子') || label.includes('子女') || label.includes('子供') || 
                        label.includes('長女') || label.includes('次女') || label.includes('三女') || 
@@ -515,7 +524,6 @@
             font: { 
                 size: degree === 0 ? 20 : 14,
                 color: degree === ' #333'
-                // color: degree === 0 ? '#fff' : '#333'
             },
             borderWidth: 2,
             borderColor: degree === 0 ? '#c92a2a' : '#495057'
